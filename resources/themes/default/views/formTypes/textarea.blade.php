@@ -13,7 +13,7 @@
     <x-crudPackage::form.textarea
         :name="$elementName"
         :value="$current"
-        :rows="$details['rows'] ?? 5"
+        :rows="$details['rows'] ?? 3"
         :placeholder="$column->title"
         :required="$required"
         :maxlength="$details['maxlength'] ?? null"

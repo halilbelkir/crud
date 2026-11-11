@@ -21,6 +21,12 @@ use Illuminate\Database\QueryException;
 use crudPackage\Models\Crud;
 use crudPackage\Library\Relationships\CrudRelationships;
 use crudPackage\Library\Theme\ThemeManager;
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\View;
+use Illuminate\Support\ViewErrorBag;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class CrudServiceProvider extends ServiceProvider
 {
@@ -35,6 +41,7 @@ class CrudServiceProvider extends ServiceProvider
         $this->loadRoutesFrom(__DIR__ . '/../routes/web.php');
         $this->loadHelpers();
         $this->loadViewsFrom(ThemeManager::viewPaths(), 'crudPackage');
+        $this->registerErrorPages();
 
 
         if (is_link($laravelPublic))
@@ -217,7 +224,7 @@ class CrudServiceProvider extends ServiceProvider
     public static function publishAssets()
     {
         $source      = __DIR__ . '/../public';
-        $destination = function_exists('public_path') ? public_path('crud') : getcwd() . '/public/crud';
+        $destination = function_exists('app') && app() instanceof \Illuminate\Contracts\Foundation\Application ? public_path('crud') : getcwd() . '/public/crud';
 
         if (is_link($destination))
         {
@@ -261,6 +268,34 @@ class CrudServiceProvider extends ServiceProvider
     }
 
 
+    protected function registerErrorPages(): void
+    {
+        $this->callAfterResolving(ExceptionHandler::class, function ($handler)
+        {
+            if (! method_exists($handler, 'renderable'))
+            {
+                return;
+            }
+
+            $handler->renderable(function (HttpExceptionInterface $exception, Request $request)
+            {
+                $code = $exception->getStatusCode();
+
+                if ($request->expectsJson() || $code === 503)
+                {
+                    return null;
+                }
+
+                if (! View::shared('errors'))
+                {
+                    View::share('errors', new ViewErrorBag);
+                }
+
+                return response(Blade::render('<x-crudPackage::errors.page :code="$code" />', ['code' => $code]), $code, $exception->getHeaders());
+            });
+        });
+    }
+
     public function register()
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/panel.php', 'crudPanel');
@@ -271,7 +306,7 @@ class CrudServiceProvider extends ServiceProvider
         $helperFile = __DIR__.'/Helpers/helpers.php';
 
         if (file_exists($helperFile)) {
-            require $helperFile;
+            require_once $helperFile;
         }
     }
     protected function replaceWebRoutes()

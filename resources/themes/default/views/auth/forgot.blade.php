@@ -7,6 +7,12 @@
     <form method="POST" action="{{ route('auth.password.forgot.send') }}" class="flex flex-col gap-4">
         @csrf
 
+        @if (session('password_sent'))
+            <x-crudPackage::ui.alert :tone="session('password_throttled') ? 'warning' : 'success'">
+                {{ session('password_throttled') ? 'Az önce bir bağlantı gönderildi. Yeni bağlantı için biraz bekleyin.' : 'Bu adres panelde kayıtlıysa şifre sıfırlama bağlantısı gönderildi.' }}
+            </x-crudPackage::ui.alert>
+        @endif
+
         <x-crudPackage::form.input
             name="email"
             type="email"

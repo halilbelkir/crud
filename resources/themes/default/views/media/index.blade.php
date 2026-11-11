@@ -140,11 +140,15 @@
                 @csrf
                 <input type="hidden" name="path" value="{{ $path }}">
 
-                <x-crudPackage::ui.dropzone name="files" icon="upload" title="Dosyaları buraya sürükleyin" accept="*/*" multiple />
+                <x-crudPackage::ui.dropzone name="files" icon="upload" title="Dosyaları buraya sürükleyin" :accept="uploadAccept()" multiple />
 
                 @error('files')
                     <span class="text-xs text-primary">{{ $message }}</span>
                 @enderror
+
+                @if ($errors->has('files.*'))
+                    <span class="text-xs text-primary">{{ $errors->first('files.*') }}</span>
+                @endif
 
                 <div class="flex items-center gap-2.5 pt-1">
                     <x-crudPackage::ui.button type="button" x-data variant="outline" size="field" class="flex-1" @click="$dispatch('modal-close', 'media-upload')">Vazgeç</x-crudPackage::ui.button>

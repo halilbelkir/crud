@@ -31,6 +31,13 @@
                     :value="old('subtitle', $value->subtitle)"
                     required
                 />
+
+                <x-crudPackage::form.input
+                    name="login_title"
+                    label="Giriş Başlığı"
+                    :value="old('login_title', $value->login_title)"
+                    hint="Giriş sayfasındaki büyük başlık. Boş bırakılırsa temanın varsayılanı, o da yoksa Başlık kullanılır."
+                />
             </div>
 
             <x-crudPackage::form.select
@@ -104,6 +111,10 @@
                     :value="$image($value->bg_image)"
                     hint="Giriş ve şifre sayfalarındaki arka plan görseli."
                 />
+
+                @foreach ($themeImages as $field => $label)
+                    <x-crudPackage::form.image :name="$field" :label="$label" :value="$image($value->{$field})" accept="image/jpeg,image/png,image/webp,image/svg+xml" />
+                @endforeach
             </div>
         </div>
 

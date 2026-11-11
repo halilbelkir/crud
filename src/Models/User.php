@@ -59,6 +59,25 @@ class User extends Authenticatable
         return $this->belongsTo(RoleGroup::class);
     }
 
+    public function scopeVisible($query)
+    {
+        $user = Auth::user();
+
+        if (! $user)
+        {
+            return $query;
+        }
+
+        return $query
+            ->whereKeyNot($user->getKey())
+            ->when($user->role_group_id != 1, fn ($query) => $query->where('role_group_id', $user->role_group_id));
+    }
+
+    public function resolveRouteBinding($value, $field = null)
+    {
+        return $this->resolveRouteBindingQuery(static::query()->visible(), $value, $field)->first();
+    }
+
     public function hasPermission(string $routeName): bool
     {
         $permissionType = $this->getPermissionTypeFromRoute($routeName);
@@ -84,8 +103,10 @@ class User extends Authenticatable
         return $response;
     }
 
-    private function getPermissionTypeFromRoute(string $routeName): string
+    public static function getPermissionTypeFromRoute(string $routeName): string
     {
+        $routeName = strtolower($routeName);
+
         if (str_contains($routeName, 'create') || str_contains($routeName, 'store'))
         {
             return 'add';
@@ -102,7 +123,7 @@ class User extends Authenticatable
         {
             return 'read';
         }
-        elseif (str_contains($routeName, 'index'))
+        elseif (str_contains($routeName, 'index') || str_ends_with($routeName, '.locale'))
         {
             return 'browse';
         }

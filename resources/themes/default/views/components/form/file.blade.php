@@ -38,7 +38,7 @@
     }"
     class="flex flex-col gap-3 rounded-[20px] border px-4 py-3 {{ $error ? 'bg-tint-danger border-danger' : 'bg-subtle border-line-2' }}"
 >
-    <div class="flex items-center gap-4">
+    <div class="flex flex-wrap items-center gap-4">
         <span class="relative w-14 h-14 shrink-0 rounded-2xl bg-card border border-line-soft flex items-center justify-center overflow-hidden">
             <template x-if="files[0]?.url">
                 <img :src="files[0].url" alt="" class="w-full h-full object-cover">
@@ -56,8 +56,8 @@
             ></span>
         </span>
 
-        <div class="min-w-0 flex-1 flex flex-col items-start gap-1.5">
-            <label class="inline-flex items-center gap-2 h-8 rounded-2xl border border-line-2 bg-card px-3.5 font-label text-[12.5px] font-semibold text-ink cursor-pointer hover:border-line-3 focus-within:border-primary">
+        <div class="min-w-32 flex-1 flex flex-col items-start gap-1.5">
+            <label class="inline-flex items-center gap-2 h-8 whitespace-nowrap rounded-2xl border border-line-2 bg-card px-3.5 font-label text-[12.5px] font-semibold text-ink cursor-pointer hover:border-line-3 focus-within:border-primary">
                 <x-crudPackage::ui.icon name="upload" :size="14" />
                 {{ $action }}
 
@@ -66,7 +66,7 @@
                     type="file"
                     @if ($name) name="{{ $multiple ? $name . '[]' : $name }}" id="{{ $name }}" @endif
                     @if ($multiple) multiple @endif
-                    @if ($image) accept="image/*" @endif
+                    accept="{{ uploadAccept($image ? 'image' : null) }}"
                     @if ($required) required @endif
                     class="sr-only"
                     @change="pick($el)"

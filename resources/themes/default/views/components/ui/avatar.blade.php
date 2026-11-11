@@ -16,17 +16,9 @@
         'dark'    => 'bg-ink-2 text-white',
     ];
 
-    $words = \Illuminate\Support\Str::of($name)->explode(' ')->filter()->values();
-
-    $picked = $words->count() > 1
-        ? [$words->first(), $words->last()]
-        : $words->all();
-
     $initials = $lead
         ? \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr(trim($name), 0, 2))
-        : collect($picked)
-            ->map(fn ($word) => \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($word, 0, 1)))
-            ->implode('');
+        : initials($name);
 @endphp
 
 @if ($image && $chip)
@@ -49,6 +41,7 @@
     >
 @elseif (! is_numeric(trim((string) $name)))
     <span
+        data-avatar
         {{ $attributes->class([
             'rounded-full shrink-0 flex items-center justify-center font-label font-semibold',
             $tones[$tone] ?? $tones['accent'] => ! $dashed,

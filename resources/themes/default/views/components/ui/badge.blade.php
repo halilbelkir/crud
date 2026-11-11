@@ -1,6 +1,7 @@
 @props([
     'tone' => 'accent',
     'size' => 'md',
+    'href' => null,
 ])
 
 @php
@@ -21,10 +22,15 @@
     ];
 @endphp
 
-<span {{ $attributes->class([
+@php
+    $tag = $href ? 'a' : 'span';
+@endphp
+
+<{{ $tag }} @if ($href) href="{{ $href }}" data-badge-link @endif data-badge="{{ $tone }}" {{ $attributes->class([
     'inline-flex items-center font-label font-semibold whitespace-nowrap',
+    'hover:opacity-80 transition-opacity' => $href,
     $sizes[$size] ?? $sizes['md'],
     $tones[$tone] ?? $tones['accent'],
 ]) }}>
     {{ $slot }}
-</span>
+</{{ $tag }}>

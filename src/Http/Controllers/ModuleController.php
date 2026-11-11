@@ -10,11 +10,13 @@ use crudPackage\Library\Relationships\CrudRelationships;
 use crudPackage\Models\DataTranslate;
 use crudPackage\Models\FormType;
 use crudPackage\Support\Actions;
+use crudPackage\Support\FieldValue;
 use crudPackage\Support\Permissions;
 use crudPackage\Support\Search;
 use crudPackage\Support\Sortable;
 use crudPackage\Support\Table;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Schema;
@@ -31,6 +33,9 @@ class ModuleController extends Controller
     public $formTypes;
     public $languages;
     public $foreignKey = 0;
+
+    protected array $repeaterKnown = [];
+    protected array $staleFiles    = [];
 
 
     public function __construct(Request $request)
@@ -106,8 +111,15 @@ class ModuleController extends Controller
     protected function browseColumns($locale = null): array
     {
         $crud    = $this->crud;
-        $columns = [];
         $first   = true;
+        $handle  = Sortable::column($crud->slug);
+        $columns =
+            [
+                [
+                    'type'  => 'check',
+                    'value' => fn ($record) => $record->getKey(),
+                ],
+            ];
 
         foreach ($crud->browseColumns as $column)
         {
@@ -156,6 +168,19 @@ class ModuleController extends Controller
                 continue;
             }
 
+            if ($handle !== null && $column->column_name === $handle && $column->repeater == 0 && $column->relationship == 0)
+            {
+                $columns[] = [
+                    'type'     => 'text',
+                    'label'    => $column->title,
+                    'sortable' => $sort,
+                    'value'    => $value,
+                    'handle'   => true,
+                ];
+
+                continue;
+            }
+
             if ($first)
             {
                 $first     = false;
@@ -169,6 +194,7 @@ class ModuleController extends Controller
                     'name'     => $value,
                     'title'    => fn ($record) => $this->recordTitle($record, $locale),
                     'image'    => fn ($record) => $image ? $this->firstImage($record->{$image->column_name}) : null,
+                    'plain'    => $image === null,
                 ];
 
                 continue;
@@ -329,6 +355,29 @@ class ModuleController extends Controller
         return filled($value) ? Str::limit($value, 60) : null;
     }
 
+    protected function repeaterTable($raw, array $details): ?array
+    {
+        $items = json_decode((string) $raw, true);
+
+        if (! is_array($items) || count($items) === 0)
+        {
+            return null;
+        }
+
+        $fields = array_values(array_filter($details, fn ($detail) => is_array($detail) && isset($detail['column_name']) && ($detail['form_type_id'] ?? null) != 13));
+
+        return [
+            'head' => array_map(fn ($field) => $field['title'] ?? $field['column_name'], $fields),
+            'rows' => array_map(fn ($item) => array_map(fn ($field) => match (true)
+            {
+                ($cell = $item[$field['column_name']] ?? null) === null                  => '',
+                in_array((int) ($field['form_type_id'] ?? 0), [5, 6], true) && is_string($cell) => filePreview($cell, uploadUrl($cell)),
+                is_scalar($cell)                                                        => (string) $cell,
+                default                                                                 => json_encode($cell, JSON_UNESCAPED_UNICODE),
+            }, $fields), array_values($items)),
+        ];
+    }
+
     protected function plainColumn($value, $column, array $details): string
     {
         if ($column->repeater == 1)
@@ -461,6 +510,7 @@ class ModuleController extends Controller
                 $elements .= crudComponent('field',
                     [
                         'label'      => $column->title . $languageTitle,
+                        'caption'    => $column->title,
                         'for'        => $column->column_name . $languageForAttr,
                         'required'   => $column->required == 1,
                         'info'       => $info,
@@ -479,6 +529,117 @@ class ModuleController extends Controller
     private function filledRows($rows): array
     {
         return array_values(array_filter((array) $rows, fn ($row) => is_array($row) && count(array_filter($row, 'filled')) > 0));
+    }
+
+    private function repeaterFileFields($column): array
+    {
+        return collect(json_decode((string) $column->detail, true) ?: [])
+            ->filter(fn ($detail) => is_array($detail) && isset($detail['column_name']) && in_array((int) ($detail['form_type_id'] ?? 0), [5, 6], true))
+            ->mapWithKeys(fn ($detail) => [$detail['column_name'] => $detail])
+            ->all();
+    }
+
+    private function repeaterPaths($record, $column, $locale = false): array
+    {
+        $fields = array_keys($this->repeaterFileFields($column));
+
+        if (! $record || count($fields) === 0)
+        {
+            return [];
+        }
+
+        $translations = DataTranslate::where('model', $this->crud->model)->where('foreign_key', $record->getKey())->where('column_name', $column->column_name);
+        $values       = match (true)
+        {
+            $locale === false => $translations->pluck('value')->prepend($record->getRawOriginal($column->column_name)),
+            $locale === null  => collect([$record->getRawOriginal($column->column_name)]),
+            default           => $translations->where('locale', $locale)->pluck('value'),
+        };
+
+        return $values
+            ->flatMap(fn ($value) => array_filter((array) json_decode((string) $value, true), 'is_array'))
+            ->flatMap(fn ($row) => array_values(array_intersect_key($row, array_flip($fields))))
+            ->filter(fn ($path) => is_string($path) && $path !== '')
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    private function repeaterFiles($column, array $rows, $data, $language, $orderLanguage, $copyId): array
+    {
+        $fields = array_keys($this->repeaterFileFields($column));
+
+        if (count($fields) === 0)
+        {
+            return $rows;
+        }
+
+        $crud   = $this->crud;
+        $upload = new ImageUpload();
+        $source = $data ?? ($copyId ? $crud->model::find($copyId) : null);
+        $known  = $this->repeaterKnown[$column->column_name] ??= $this->repeaterPaths($source, $column);
+        $saved  = [];
+
+        foreach ($rows as $index => $row)
+        {
+            if (! is_array($row))
+            {
+                continue;
+            }
+
+            foreach ($fields as $field)
+            {
+                $file    = $row[$field] ?? null;
+                $current = $row[$field . '_current'] ?? null;
+                $keep    = is_string($current) && in_array($current, $known, true) && empty($row[$field . '_remove']);
+
+                unset($row[$field . '_current'], $row[$field . '_remove']);
+
+                $row[$field] = match (true)
+                {
+                    $file instanceof UploadedFile => $file->isValid() ? $upload->getName($file, $crud->table_name . '-' . random_int(100000000, 999999999999) . (isset($language) ? '-' . $language->code : null), $crud->table_name) : null,
+                    $keep && ! isset($data)        => $upload->copy($current, $crud->table_name . '/' . $crud->table_name . '-' . random_int(100000000, 999999999999) . time() . '.' . pathinfo($current, PATHINFO_EXTENSION)),
+                    $keep                          => $current,
+                    default                        => null,
+                };
+
+                if (filled($row[$field]))
+                {
+                    $saved[] = $row[$field];
+                }
+            }
+
+            $rows[$index] = $row;
+        }
+
+        if (isset($data))
+        {
+            $locale = isset($language) && $orderLanguage > 0 ? $language->code : null;
+
+            $this->staleFiles = array_merge($this->staleFiles, array_diff($this->repeaterPaths($data, $column, $locale), $saved));
+        }
+
+        return $rows;
+    }
+
+    private function purgeStaleFiles($record): void
+    {
+        if (count($this->staleFiles) === 0)
+        {
+            return;
+        }
+
+        $record->refresh();
+
+        $used  = $this->crud->items->where('repeater', 1)->flatMap(fn ($column) => $this->repeaterPaths($record, $column))->all();
+        $stale = array_values(array_diff(array_unique($this->staleFiles), $used));
+
+        if (count($stale) > 0)
+        {
+            (new ImageUpload())->delete($stale);
+        }
+
+        $this->staleFiles = [];
     }
 
     private function repeaterTemplate($details, string $repeaterList, $crud, $language, $languageKey): string
@@ -541,6 +702,7 @@ class ModuleController extends Controller
         $crud      = $this->crud;
         $attribute = [];
         $rules     = [];
+        $messages  = [];
         $columns   = $crud->addColumns;
 
         if ($status == 1)
@@ -582,18 +744,9 @@ class ModuleController extends Controller
                 }, $rules[$columnName]);
             }
 
-            if ($column->form_type_id == 1)
+            if ($column->form_type_id == 1 && $column->required == 1)
             {
-                if (strstr($rules[$columnName],'|'))
-                {
-                    $validations = explode('|',$rules[$columnName]);
-                }
-                else
-                {
-                    $validations = [$rules[$columnName]];
-                }
-
-                $validations[] = function ($attribute, $value, $fail) use ($column)
+                $rules[$columnName][] = function ($attribute, $value, $fail) use ($column)
                 {
                     $decoded = json_decode($value, true);
 
@@ -602,8 +755,6 @@ class ModuleController extends Controller
                         $fail($column->title.' alanı en az bir değer içermelidir.');
                     }
                 };
-
-                $rules[$columnName] = $validations;
             }
 
             if ($column->repeater == 1 && $column->required == 1)
@@ -622,6 +773,23 @@ class ModuleController extends Controller
                     if (count($this->filledRows($value)) === 0)
                     {
                         $fail($column->title . ' alanı gereklidir.');
+
+                        return;
+                    }
+
+                    foreach ($this->filledRows($value) as $row)
+                    {
+                        foreach ($this->repeaterFileFields($column) as $field => $detail)
+                        {
+                            $kept = filled($row[$field . '_current'] ?? null) && empty($row[$field . '_remove']);
+
+                            if (str_contains($detail['validation'] ?? '', 'required') && ! ($row[$field] ?? null) instanceof UploadedFile && ! $kept)
+                            {
+                                $fail(($detail['title'] ?? $field) . ' alanı gereklidir.');
+
+                                return;
+                            }
+                        }
                     }
                 };
 
@@ -632,6 +800,19 @@ class ModuleController extends Controller
                         $rules[$columnName.'.*.'.$detail->column_name]     = explode('|',$detail->validation);
                         $attribute[$columnName.'.*.'.$detail->column_name] = $detail->title;
                     }
+                }
+            }
+
+            if ($column->repeater == 1)
+            {
+                foreach ($this->repeaterFileFields($column) as $field => $detail)
+                {
+                    $group = $detail['form_type_id'] == 6 ? 'image' : null;
+                    $key   = $columnName . '.*.' . $field;
+
+                    $rules[$key]     = array_values(array_diff(array_merge($rules[$key] ?? [], ['nullable'], uploadRules($group)), ['required']));
+                    $attribute[$key] = $detail['title'] ?? $field;
+                    $messages        = array_merge($messages, uploadMessages($key, $group));
                 }
             }
 
@@ -647,6 +828,16 @@ class ModuleController extends Controller
             if (in_array($column->form_type_id, [5, 6, 14]) && isset($data) && !empty($data->$columnName))
             {
                 unset($rules[$columnName]);
+            }
+
+            if (in_array($column->form_type_id, [5, 6]))
+            {
+                $group = $column->form_type_id == 6 ? 'image' : null;
+                $key   = isset($details->multiple) ? $columnName . '.*' : $columnName;
+
+                $rules[$key]     = array_merge($rules[$key] ?? [], ['nullable'], uploadRules($group));
+                $attribute[$key] = $column->title;
+                $messages        = array_merge($messages, uploadMessages($key, $group));
             }
         }
 
@@ -680,9 +871,10 @@ class ModuleController extends Controller
 
             $attribute = $newAttribute;
             $rules     = $newRules;
+            $messages  = collect($this->languages)->flatMap(fn ($language) => collect($messages)->mapWithKeys(fn ($message, $key) => [$language->code . '.' . $key => $message]))->all();
         }
 
-        return [$attribute,$rules];
+        return [$attribute,$rules,$messages];
     }
 
     public function insertAndUpdate($request,$allData,$allFiles = null,$language = null, $orderLanguage = null,$data = null)
@@ -733,7 +925,9 @@ class ModuleController extends Controller
             }
             if ($column->repeater == 1)
             {
-                $allData[$column->column_name] = json_encode($this->filledRows($allData[$column->column_name] ?? []), JSON_UNESCAPED_UNICODE);
+                $rows = $this->repeaterFiles($column, (array) ($allData[$column->column_name] ?? []), $data, $language, $orderLanguage, $allData['crud_copy_id'] ?? null);
+
+                $allData[$column->column_name] = json_encode($this->filledRows($rows), JSON_UNESCAPED_UNICODE);
             }
 
             if ($column->relationship == 1 && ($details['type'] ?? null) == 'belongsToMany' && array_key_exists($column->column_name, $allData) && blank($allData[$column->column_name]))
@@ -1014,7 +1208,7 @@ class ModuleController extends Controller
             }
 
             $validators = $this->dynamicValidation($request,$status,$copyData);
-            $validator  = Validator::make($request->all(), $validators[1]);
+            $validator  = Validator::make($request->all(), $validators[1], $validators[2]);
             $validator->setAttributeNames($validators[0]);
 
             $validator->validate();
@@ -1096,7 +1290,7 @@ class ModuleController extends Controller
             $allData    = $request->except('_token');
 
             $validators = $this->dynamicValidation($request,1,$data);
-            $validator  = Validator::make($request->all(), $validators[1]);
+            $validator  = Validator::make($request->all(), $validators[1], $validators[2]);
 
             $validator->setAttributeNames($validators[0]);
 
@@ -1119,6 +1313,8 @@ class ModuleController extends Controller
             {
                 $this->insertAndUpdate($request,$allData,$allFiles,null,null,$data);
             }
+
+            $this->purgeStaleFiles($data);
 
             $route      = $crud->only_edit == 1 ? route($crud->slug.'.edit',$data->id) : route($crud->slug .'.index');
             $otherRoute = $crud->other_route;
@@ -1198,6 +1394,11 @@ class ModuleController extends Controller
                         : $this->plainColumn($translated, $column, $details),
                     'html'   => $column->form_type_id == 9 ? (string) $raw : null,
                     'images' => $images,
+                    'wide'   => in_array($column->form_type_id, [1, 9, 10], true) || $column->repeater == 1,
+                    'state'  => $column->form_type_id == 15 ? $raw == 1 : null,
+                    'handle' => $column->column_name === Sortable::column($crud->slug),
+                    'format' => empty($details['format']) ? FieldValue::dateFormat($column) : null,
+                    'table'  => $column->repeater == 1 ? $this->repeaterTable($raw, $details) : null,
                     'inline' => $this->inlineEditable($column, $details)
                         ? [
                             'url'  => route($crud->slug . '.realtime', array_filter([$record->getKey(), $code])),
@@ -1220,7 +1421,7 @@ class ModuleController extends Controller
     {
         $crud              = $this->crud;
         $model             = $crud->model;
-        $value             = $model::find($id);
+        $value             = $model::findOrFail($id);
         $elementTabs       = [];
         $elements          = '';
         $copyStatus        = $copy == 1 ? 0 : 1;
@@ -1257,6 +1458,7 @@ class ModuleController extends Controller
             'elementTabs' => $elementTabs,
             'value'       => $value,
             'breadcrumbs' => $breadcrumbs,
+            'title'       => $value ? $this->recordTitle($value) : null,
         ];
     }
 
@@ -1311,6 +1513,11 @@ class ModuleController extends Controller
                             array_push($deletedImages,$languageValue->value);
                         }
                     }
+                }
+
+                if ($column->repeater == 1)
+                {
+                    $deletedImages = array_merge($deletedImages, $this->repeaterPaths($value, $column));
                 }
 
                 if ($column->relationship == 1)
@@ -1388,24 +1595,7 @@ class ModuleController extends Controller
             }
             else
             {
-
-                $values = json_decode($value->{$columnName}, true) ?? [];
-
-                if (!empty($values))
-                {
-                    $relatedModel = $details['model'];
-                    $matchColumn  = $details['match_column'];
-
-                    $relatedItems = $relatedModel::whereIn($matchColumn, $values)->get()->keyBy($matchColumn);
-
-                    foreach ($values as $itemId)
-                    {
-                        if (isset($relatedItems[$itemId]))
-                        {
-                            $showValues[] = $relatedItems[$itemId]->{$showColumn};
-                        }
-                    }
-                }
+                $showValues = FieldValue::related($details, json_decode($value->{$columnName}, true) ?? []) ?? [];
             }
 
             return implode(', ', $showValues);
@@ -1448,7 +1638,7 @@ class ModuleController extends Controller
             return crudStatusBadge($columnValue, $details['on'] ?? null, $details['off'] ?? null, 'lg');
         }
 
-        if ($formType == 12 || $formType == 16)
+        if ($formType == 8 || $formType == 12 || $formType == 16)
         {
             if (isset($details['items']) && is_array($details['items']))
             {
@@ -1456,17 +1646,7 @@ class ModuleController extends Controller
 
                 if (is_array($selectedValues))
                 {
-                    $selectedItems = [];
-
-                    foreach ($selectedValues as $selectedValue)
-                    {
-                        if (isset($details['items'][$selectedValue]))
-                        {
-                            $selectedItems[] = $details['items'][$selectedValue];
-                        }
-                    }
-
-                    return implode(', ', $selectedItems);
+                    return implode(', ', FieldValue::options($details['items'], $selectedValues));
                 }
 
                 foreach ($details['items'] as $keyItem => $item)

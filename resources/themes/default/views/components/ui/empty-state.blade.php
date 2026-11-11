@@ -1,11 +1,12 @@
 @props([
-    'icon'    => 'search',
-    'title'   => 'Sonuç bulunamadı',
-    'message' => null,
+    'icon'     => 'search',
+    'title'    => 'Sonuç bulunamadı',
+    'message'  => null,
+    'filtered' => false,
 ])
 
-<div {{ $attributes->class('flex flex-col items-center justify-center text-center gap-3 py-10 px-5') }}>
-    <span class="w-[74px] h-[74px] rounded-full bg-app flex items-center justify-center text-disabled">
+<div data-empty {{ $attributes->class('flex flex-col items-center justify-center text-center gap-3 py-10 px-5') }}>
+    <span data-empty-icon class="w-[74px] h-[74px] rounded-full bg-app flex items-center justify-center text-disabled">
         <x-crudPackage::ui.icon :name="$icon" :size="32" :stroke="1.6" />
     </span>
 

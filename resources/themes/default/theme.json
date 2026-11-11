@@ -1,4 +1,18 @@
 {
-    "title" : "Varsayılan",
-    "ready" : true
+    "title"  : "Varsayılan",
+    "ready"  : true,
+    "hint"   : "Varsayılan temada koyu zemin logosu kullanılmaz ve gizlenir, kayıtlı değeri silinmez.",
+    "labels" :
+    {
+        "settings.subtitle"    : "Karşılama Mesajı",
+        "settings.login_title" : "Giriş Başlığı",
+        "settings.languages"   : "Diller",
+        "settings.theme"       : "Tema",
+        "settings.color_1"     : "Panel Renk 1",
+        "settings.color_2"     : "Panel Renk 2",
+        "settings.font"        : "Font",
+        "settings.logo"        : "Logo",
+        "settings.loader"      : "Yükleme Animasyonu",
+        "settings.bg_image"    : "Arka Plan Resmi"
+    }
 }

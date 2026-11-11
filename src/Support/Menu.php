@@ -33,7 +33,7 @@ class Menu
         }
 
         $groups[] = static::group(null, $items);
-        $groups[] = static::group('Yönetim', array_map(fn ($record) => static::item($record), static::records(1)));
+        $groups[] = static::group('Yönetim', array_map(fn ($record) => static::item($record), static::records(1)), true);
 
         return array_values(array_filter($groups, fn (array $group) => $group['items'] !== []));
     }
@@ -151,7 +151,7 @@ class Menu
             ];
     }
 
-    protected static function group(?string $name, array $items): array
+    protected static function group(?string $name, array $items, bool $system = false): array
     {
         $items = array_values(array_filter($items, fn (array $item) => $item['route'] === 'dashboard' || static::allowed($item)));
 
@@ -159,6 +159,7 @@ class Menu
             [
                 'group'     => $name,
                 'items'     => $items,
+                'system'    => $system,
                 'collapsed' => false,
                 'active'    => (bool) array_filter($items, fn (array $item) => $item['active']),
             ];

@@ -8,6 +8,9 @@
         :columns="$columns"
         :rows="$rows"
         :search="['name' => 'q', 'placeholder' => 'Modül veya tablo ara']"
+        :filters="[
+            ['name' => 'scope', 'label' => 'Tablo türü', 'options' => $scopes, 'display' => 'tabs', 'all' => false, 'current' => 'modules', 'counts' => $scopeCounts, 'sort' => false, 'context' => true],
+        ]"
         record-label="modülü"
         empty-title="Tablo bulunamadı"
         empty-message="Veritabanında modül oluşturulabilecek bir tablo yok."

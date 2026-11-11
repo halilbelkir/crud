@@ -19,6 +19,12 @@
         $disabled ? 'text-disabled cursor-not-allowed' : ($danger ? 'text-danger hover:bg-tint-danger' : 'text-body hover:bg-app'),
         $active ? 'bg-app text-ink' : null,
     ]));
+
+    $attributes = $attributes->merge(
+        [
+            'data-dropdown-item' => $danger ? 'danger' : ($disabled ? 'disabled' : ''),
+        ]
+    );
 @endphp
 
 @if ($disabled)

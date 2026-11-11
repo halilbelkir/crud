@@ -30,7 +30,7 @@
         >
 
         @if ($error)
-            <span class="w-5 h-5 shrink-0 rounded-full border-2 border-danger text-danger flex items-center justify-center text-[11px] font-semibold">!</span>
+            <span data-error-icon class="w-5 h-5 shrink-0 rounded-full border-2 border-danger text-danger flex items-center justify-center text-[11px] font-semibold">!</span>
         @endif
 
         @isset ($trailing)

@@ -30,7 +30,7 @@ class CrudController extends Controller
     public $visibility =
         [
             'required' => "Zorunlu Alan",
-            'browse'   => "Listeme",
+            'browse'   => "Listeleme",
             'add'      => "Ekleme",
             'edit'     => "Düzenleme",
             'read'     => "Detay",
@@ -45,13 +45,26 @@ class CrudController extends Controller
 
     public function index(Request $request): View|Response
     {
-        $cruds   = Crud::withCount('items')->get()->keyBy('table_name');
-        $columns = $this->columns();
-        $term    = Search::fold((string) $request->string('q'));
-        $records = collect($this->getTablesSql(1))
-            ->map(fn ($table) => $cruds[$table->title] ?? (new Crud())->forceFill(['table_name' => $table->title, 'title' => Str::headline($table->title)]))
-            ->when($term !== '', fn ($rows) => $rows->filter(fn (Crud $crud) => str_contains(Search::fold($crud->title . ' ' . $crud->table_name), $term)))
-            ->sortBy(fn (Crud $crud) => ($crud->exists ? '0' : '1') . $crud->table_name)
+        $cruds        = Crud::withCount('items')->get()->keyBy('table_name');
+        $columnCounts = $this->columnCounts();
+        $scope        = $request->input('scope') === 'tables' ? 'tables' : 'modules';
+        $columns      = $this->columns($scope);
+        $term         = Search::fold((string) $request->string('q'));
+        $found        = collect($this->getTablesSql(1))
+            ->map(fn ($table) => $cruds[$table->title] ?? (new Crud())->forceFill(['table_name' => $table->title, 'title' => Str::headline($table->title), 'columns_count' => $columnCounts[$table->title] ?? 0]))
+            ->reject(fn (Crud $crud) => $crud->main == 1)
+            ->when($term !== '', fn ($rows) => $rows->filter(fn (Crud $crud) => str_contains(Search::fold($crud->title . ' ' . $crud->table_name), $term)));
+
+        $scopes      = ['modules' => 'Modüller', 'tables' => 'Modülü olmayan tablolar'];
+        $scopeCounts =
+        [
+            'modules' => $found->where('exists', true)->count(),
+            'tables'  => $found->where('exists', false)->count(),
+        ];
+
+        $records = $found
+            ->filter(fn (Crud $crud) => $crud->exists === ($scope === 'modules'))
+            ->sortBy(fn (Crud $crud) => $crud->table_name)
             ->values();
 
         if ($field = Table::sortColumn($columns))
@@ -72,14 +85,51 @@ class CrudController extends Controller
             'query' => $request->query(),
         ]);
 
-        $total   = $records->count();
-        $created = $records->where('exists', true)->count();
+        $total   = $found->count();
+        $created = $scopeCounts['modules'];
 
-        return view('crudPackage::cruds.index', compact('rows', 'columns', 'total', 'created'));
+        return view('crudPackage::cruds.index', compact('rows', 'columns', 'total', 'created', 'scope', 'scopes', 'scopeCounts'));
     }
 
-    protected function columns(): array
+    protected function columnCounts(): array
     {
+        return collect(DB::select('SELECT TABLE_NAME AS name, COUNT(*) AS total FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() GROUP BY TABLE_NAME'))
+            ->pluck('total', 'name')
+            ->all();
+    }
+
+    protected function columns(string $scope = 'modules'): array
+    {
+        if ($scope === 'tables')
+        {
+            return [
+                [
+                    'type'     => 'lead',
+                    'label'    => 'Tablo',
+                    'width'    => '2fr',
+                    'sortable' => 'table_name',
+                    'name'     => fn (Crud $crud) => $crud->title,
+                    'sub'      => fn (Crud $crud) => $crud->table_name,
+                ],
+                [
+                    'type'     => 'text',
+                    'label'    => 'Sütun',
+                    'width'    => '120px',
+                    'bold'     => true,
+                    'sortable' => 'columns_count',
+                    'value'    => fn (Crud $crud) => $crud->columns_count,
+                ],
+                [
+                    'type'   => 'actions',
+                    'width'  => '60px',
+                    'status' => false,
+                    'menu'   => fn (Crud $crud) => Permissions::allows('cruds.create')
+                        ? [['label' => 'Modül oluştur', 'icon' => 'plus', 'href' => route('cruds.create.new', $crud->table_name)]]
+                        : [],
+                ],
+            ];
+        }
+
         return [
             [
                 'type'     => 'lead',
@@ -94,7 +144,7 @@ class CrudController extends Controller
                 'label'    => 'Link',
                 'width'    => '1fr',
                 'sortable' => 'slug',
-                'value'    => fn (Crud $crud) => $crud->exists ? '/' . $crud->slug : '—',
+                'value'    => fn (Crud $crud) => '/' . $crud->slug,
             ],
             [
                 'type'     => 'text',
@@ -102,36 +152,32 @@ class CrudController extends Controller
                 'width'    => '100px',
                 'bold'     => true,
                 'sortable' => 'items_count',
-                'value'    => fn (Crud $crud) => $crud->exists ? $crud->items_count : '—',
+                'value'    => fn (Crud $crud) => $crud->items_count,
             ],
             [
                 'type'     => 'status',
                 'label'    => 'Durum',
                 'width'    => '150px',
                 'sortable' => 'status',
-                'value'    => fn (Crud $crud) => ! $crud->exists ? 'Kurulmadı' : ($crud->status == 1 ? 'Aktif' : 'Pasif'),
-                'tone'     => fn (Crud $crud) => ! $crud->exists ? 'accent' : ($crud->status == 1 ? 'success' : 'muted'),
+                'value'    => fn (Crud $crud) => $crud->status == 1 ? 'Aktif' : 'Pasif',
+                'tone'     => fn (Crud $crud) => $crud->status == 1 ? 'success' : 'muted',
             ],
             [
                 'type'   => 'actions',
                 'width'  => '60px',
-                'status' => fn (Crud $crud) => $crud->exists && $crud->main != 1,
-                'menu'   => fn (Crud $crud) => $crud->exists
-                    ? Actions::menu('cruds', $crud,
-                    [
-                        'drawer' => false,
-                        'except' => $crud->main == 1 ? ['delete'] : [],
-                    ])
-                    : (Permissions::allows('cruds.create')
-                        ? [['label' => 'Modül oluştur', 'icon' => 'plus', 'href' => route('cruds.create.new', $crud->table_name)]]
-                        : []),
+                'status' => fn (Crud $crud) => $crud->main != 1,
+                'menu'   => fn (Crud $crud) => Actions::menu('cruds', $crud,
+                [
+                    'drawer' => false,
+                    'except' => $crud->main == 1 ? ['delete'] : [],
+                ]),
             ],
         ];
     }
 
-    public function create($tableName): View
+    public function create(?string $tableName = null): View
     {
-        abort_unless(Schema::hasTable($tableName), 404);
+        abort_unless($tableName && Schema::hasTable($tableName), 404);
 
         $title = Str::headline($tableName);
         $crud  = (new Crud())->forceFill(

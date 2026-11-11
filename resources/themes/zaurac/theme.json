@@ -1,0 +1,27 @@
+{
+    "title"    : "Zaurac",
+    "ready"    : true,
+    "hint"     : "Zaurac teması Görseller bölümüne koyu zemin logosunu ekler; yükleme animasyonu boş bırakılabilir, simgeden çizilir.",
+    "settings" :
+    {
+        "logo_reverse" : "Koyu Zemin Logosu"
+    },
+    "defaults" :
+    {
+        "bg_image" : "images/login.jpg"
+    },
+    "texts" :
+    {
+        "login_title" : "Tek yerden\nyönet."
+    },
+    "labels" :
+    {
+        "settings.subtitle"    : "Karşılama mesajı",
+        "settings.login_title" : "Giriş başlığı",
+        "settings.font"        : "Yazı tipi",
+        "settings.loader"      : "Yükleme animasyonu",
+        "settings.bg_image"    : "Arka plan resmi",
+        "settings.color_1"     : "Ana renk",
+        "settings.color_2"     : "İkincil renk"
+    }
+}

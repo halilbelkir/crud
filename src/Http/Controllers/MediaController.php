@@ -62,9 +62,9 @@ class MediaController extends Controller
         [
             'path'    => ['nullable', 'string', 'regex:#^[a-zA-Z0-9/_-]*$#'],
             'files'   => ['required', 'array'],
-            'files.*' => ['file', 'max:20480'],
+            'files.*' => uploadRules(),
         ],
-        [],
+        uploadMessages('files.*'),
         [
             'files'   => 'Dosya',
             'files.*' => 'Dosya',
@@ -130,6 +130,11 @@ class MediaController extends Controller
         if ($disk->directoryExists($path))
         {
             $disk->deleteDirectory($path);
+
+            return redirect()
+                ->route('media.index', ['path' => Str::contains($path, '/') ? Str::beforeLast($path, '/') : null])
+                ->with('status', basename($path) . ' silindi.')
+                ->with('reload', true);
         }
         elseif ($disk->fileExists($path))
         {

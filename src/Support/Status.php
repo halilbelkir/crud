@@ -28,6 +28,14 @@ class Status
         return static::models()[$alias] ?? null;
     }
 
+    public static function query(string $alias)
+    {
+        $model = static::modelFor($alias);
+        $query = $model::query();
+
+        return (new $model)->hasNamedScope('visible') ? $query->visible() : $query;
+    }
+
     public static function permission(string $alias): string
     {
         return $alias . '.edit';

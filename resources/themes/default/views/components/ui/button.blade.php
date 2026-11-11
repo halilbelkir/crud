@@ -38,6 +38,8 @@
 
 <{{ $tag }}
     @if ($href) href="{{ $href }}" @else type="{{ $attributes->get('type', 'button') }}" @endif
+    data-button="{{ $variant }}"
+    data-size="{{ $size }}"
     {{ $attributes->class($classes)->except('type') }}
 >
     @if ($icon)
@@ -51,7 +53,7 @@
     @if ($trailing === 'plus-plain')
         <span class="text-[15px] tracking-normal">+</span>
     @elseif ($trailing)
-        <span class="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[13px] tracking-normal">
+        <span data-button-trailing class="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[13px] tracking-normal">
             {{ $trailing === 'arrow' ? '→' : '+' }}
         </span>
     @endif

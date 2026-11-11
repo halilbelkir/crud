@@ -33,9 +33,24 @@ function crudFieldKey(string $name): string
     return trim(str_replace(['[]', '][', '[', ']'], ['', '.', '.', ''], $name), '.');
 }
 
+function crudFieldName(string $name, string $suffix): string
+{
+    return str_ends_with($name, ']') ? substr($name, 0, -1) . $suffix . ']' : $name . $suffix;
+}
+
 function crudBrand(string $key, mixed $default = null): mixed
 {
     return \crudPackage\Support\Brand::get($key, $default);
+}
+
+function initials(?string $name): string
+{
+    $words  = \Illuminate\Support\Str::of((string) $name)->explode(' ')->filter()->values();
+    $picked = $words->count() > 1 ? [$words->first(), $words->last()] : $words->all();
+
+    return collect($picked)
+        ->map(fn ($word) => \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($word, 0, 1)))
+        ->implode('');
 }
 
 function settings($column)
@@ -71,7 +86,9 @@ function settings($column)
             'theme'    => 'default',
         ];
 
-    return $cache[$column] ?? $columns[$column] ?? null;
+    $themeDefaults = $column === 'theme' ? [] : \crudPackage\Library\Theme\ThemeManager::defaults();
+
+    return $cache[$column] ?? $themeDefaults[$column] ?? $columns[$column] ?? null;
 }
 
 function diffFields(array $old, array $new): array
@@ -153,6 +170,35 @@ function shortFilename(string $filename, int $limit = 8): string
 function getExtension(string $filename): string
 {
     return pathinfo($filename, PATHINFO_EXTENSION);
+}
+
+function uploadExtensions(?string $group = null): array
+{
+    $groups = config('crudPanel.uploads.extensions', []);
+
+    return $group ? ($groups[$group] ?? []) : array_values(array_unique(array_merge(...array_values($groups))));
+}
+
+function uploadAccept(?string $group = null): string
+{
+    return implode(',', array_map(fn ($extension) => '.' . $extension, uploadExtensions($group)));
+}
+
+function uploadRules(?string $group = null): array
+{
+    $extensions = implode(',', uploadExtensions($group));
+
+    return ['file', 'max:' . config('crudPanel.uploads.max', 20480), 'mimes:' . $extensions, 'extensions:' . $extensions];
+}
+
+function uploadMessages(string $key, ?string $group = null): array
+{
+    $message = 'Bu dosya türü yüklenemez. İzin verilenler: ' . implode(', ', uploadExtensions($group)) . '.';
+
+    return [
+        $key . '.mimes'      => $message,
+        $key . '.extensions' => $message,
+    ];
 }
 
 function filePreview(string $path, string $url, ?string $download = null): array

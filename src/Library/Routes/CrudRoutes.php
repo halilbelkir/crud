@@ -18,9 +18,9 @@ class CrudRoutes
         {
             $route = $crud->slug;
 
-            Route::delete($route .'/fileDestroy/{id}/{order}/{column_name}/{language_code?}/{language_order?}', [ModuleController::class, 'fileDestroy'])->name($route .'.fileDestroy');
+            Route::delete($route .'/fileDestroy/{id}/{order}/{column_name}/{language_code?}/{language_order?}', [ModuleController::class, 'fileDestroy'])->name($route .'.fileDestroy')->middleware('checkPermission');
             Route::post($route .'/realtime/{id}/{locale?}', [ModuleController::class, 'realtime'])->name($route .'.realtime');
-            Route::get($route .'/language/{locale?}', [ModuleController::class, 'index'])->name($route .'.locale');
+            Route::get($route .'/language/{locale?}', [ModuleController::class, 'index'])->name($route .'.locale')->middleware('checkPermission');
             Route::get($route .'/copy/{'.Str::singular($crud->table_name).'}', [ModuleController::class, 'copy'])->name($route .'.copy')->middleware('checkPermission');
             Route::resource($route, ModuleController::class)->middleware('checkPermission');
         }
@@ -31,7 +31,7 @@ class CrudRoutes
         Route::get('/', function () {return view('crudPackage::auth.login');})->name('login');
         Route::post('loginStore', [\crudPackage\Http\Controllers\AuthController::class,'index'])->name('auth.login.store');
         Route::get('/forgot-password', function () {return view('crudPackage::auth.forgot');})->name('auth.password.forgot');
-        Route::get('/reset-password', function () {return view('crudPackage::auth.reset');})->name('password.reset');
+        Route::get('/reset-password', [\crudPackage\Http\Controllers\AuthController::class,'resetForm'])->name('password.reset');
         Route::post('/forgot-send', [\crudPackage\Http\Controllers\AuthController::class,'forgotSend'])->name('auth.password.forgot.send');
         Route::post('/reset-send', [\crudPackage\Http\Controllers\AuthController::class,'passwordResetUpdate'])->name('auth.password.reset.update');
         Route::get('davet/{token}', [\crudPackage\Http\Controllers\InviteController::class, 'create'])->name('invite.create');
@@ -93,12 +93,15 @@ class CrudRoutes
             Route::post('media/folder', [\crudPackage\Http\Controllers\MediaController::class, 'createFolder'])->name('media.createFolder')->middleware('checkPermission');
             Route::delete('media/delete/{path?}/{file?}', [\crudPackage\Http\Controllers\MediaController::class, 'delete'])->where('path', '.*')->name('media.delete')->middleware('checkPermission');
 
-            Route::put('cruds/repeater/store/{crud}', [\crudPackage\Http\Controllers\CrudController::class, 'repeaterStore'])->name('cruds.repeater.store');
-            Route::delete('cruds/repeater/delete/{crud_item}', [\crudPackage\Http\Controllers\CrudController::class, 'repeaterDestroy'])->name('cruds.repeater.destroy');
-            Route::delete('cruds/relationship/delete/{crud_item}', [\crudPackage\Http\Controllers\CrudController::class, 'relationshipDestroy'])->name('cruds.relationship.destroy');
-            Route::put('cruds/relationship/store/{crud}', [\crudPackage\Http\Controllers\CrudController::class, 'relationshipStore'])->name('cruds.relationship.store');
-            Route::post('cruds/getColumns', [\crudPackage\Http\Controllers\CrudController::class, 'getColumns'])->name('cruds.create.columns');
-            Route::get('cruds/create/{table_name}', [\crudPackage\Http\Controllers\CrudController::class, 'create'])->name('cruds.create.new');
+            Route::middleware('checkPermission')->controller(\crudPackage\Http\Controllers\CrudController::class)->group(function ()
+            {
+                Route::put('cruds/repeater/store/{crud}', 'repeaterStore')->name('cruds.repeater.store');
+                Route::delete('cruds/repeater/delete/{crud_item}', 'repeaterDestroy')->name('cruds.repeater.destroy');
+                Route::delete('cruds/relationship/delete/{crud_item}', 'relationshipDestroy')->name('cruds.relationship.destroy');
+                Route::put('cruds/relationship/store/{crud}', 'relationshipStore')->name('cruds.relationship.store');
+                Route::post('cruds/getColumns', 'getColumns')->name('cruds.create.columns');
+                Route::get('cruds/create/{table_name}', 'create')->name('cruds.create.new');
+            });
             Route::resource('cruds', \crudPackage\Http\Controllers\CrudController::class)->middleware('checkPermission');
 
             self::getRoutes();

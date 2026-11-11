@@ -46,6 +46,7 @@ class MenuItemController extends Controller
             'tree.*.id'         => ['required', 'integer'],
             'tree.*.children'   => ['array'],
             'tree.*.children.*' => ['integer'],
+            'message'           => ['nullable', 'string', 'max:200'],
         ]);
 
         $ids = collect($data['tree'])->flatMap(fn (array $node) => array_merge([$node['id']], $node['children'] ?? []));
@@ -65,6 +66,15 @@ class MenuItemController extends Controller
                 }
             }
         });
+
+        if (filled($data['message'] ?? null))
+        {
+            return response()->json(
+            [
+                'status' => $data['message'],
+                'reload' => false,
+            ]);
+        }
 
         session()->flash('status', 'Sıralama güncellendi.');
 

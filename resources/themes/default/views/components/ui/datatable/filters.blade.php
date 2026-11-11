@@ -2,6 +2,7 @@
     'filters'  => [],
     'perPage'  => false,
     'compact'  => false,
+    'active'   => [],
 ])
 
 @foreach ($filters as $filter)
@@ -46,6 +47,53 @@
                 class="bg-transparent outline-none cursor-pointer text-inherit"
             >
         </label>
+
+        @continue
+    @endif
+
+    @if (($filter['display'] ?? null) === 'tabs')
+        @php
+            $counts = $filter['counts'] ?? null;
+            $tabs   = ($filter['all'] ?? null) === false ? $items : array_merge([['value' => '', 'label' => $filter['all'] ?? 'Hepsi']], $items);
+        @endphp
+
+        <nav
+            data-filter-tabs="{{ $filterName }}"
+            data-refresh="filter-tabs-{{ $filterName }}"
+            aria-label="{{ $filter['label'] }}"
+            @class([
+                'flex items-center gap-x-6 gap-y-1 flex-wrap min-w-0',
+                'basis-full' => $compact,
+            ])
+        >
+            @foreach ($tabs as $tab)
+                @php
+                    $current = $activeValue === $tab['value'];
+                    $count   = $counts === null ? null : ($tab['value'] === '' ? array_sum($counts) : ($counts[$tab['value']] ?? 0));
+                @endphp
+
+                <button
+                    type="button"
+                    x-data
+                    @click="window.applyParams({ '{{ $filterName }}': @js($tab['value']) })"
+                    aria-pressed="{{ $current ? 'true' : 'false' }}"
+                    data-filter-tab
+                    @class([
+                        'flex items-center gap-1.5 whitespace-nowrap transition-colors',
+                        'h-8 text-[12.5px]' => $compact,
+                        'h-ctl text-sm' => ! $compact,
+                        'text-primary font-semibold' => $current,
+                        'text-body hover:text-ink' => ! $current,
+                    ])
+                >
+                    {{ $tab['label'] }}
+
+                    @if ($count !== null)
+                        <b class="font-label text-[11px] font-semibold text-muted">{{ $count }}</b>
+                    @endif
+                </button>
+            @endforeach
+        </nav>
 
         @continue
     @endif

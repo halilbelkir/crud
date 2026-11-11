@@ -8,11 +8,17 @@
     $required    = $column->required == 1 && empty($languageKey);
     $multiple    = ! empty($details['multiple']);
     $upload      = in_array($formType->key, ['image', 'file'], true);
+    $rowFile     = $upload && isset($column->repeater_name);
     $slugTarget  = isset($details['slug-generate']['column_name'])
         ? (! empty($language) ? $language->code . '[' . $details['slug-generate']['column_name'] . ']' : $details['slug-generate']['column_name'])
         : null;
 
-    if ($upload && empty($stored) && isset($originalValue) && ! $multiple)
+    if ($rowFile && ! is_string($stored))
+    {
+        $stored = isset($value) && empty($value->{$name . '_remove'}) ? ($value->{$name . '_current'} ?? null) : null;
+    }
+
+    if ($upload && empty($stored) && isset($originalValue) && ! $multiple && ! $rowFile)
     {
         $stored = $originalValue->{$name} ?? null;
     }
@@ -66,9 +72,17 @@
         :hint="filled($stored) ? 'Boş bırakırsanız mevcut şifre korunur.' : null"
     />
 @elseif ($upload && ! $multiple && $formType->key === 'image')
+    @if ($rowFile && filled($stored))
+        <input type="hidden" name="{{ crudFieldName($elementName, '_current') }}" value="{{ $stored }}">
+    @endif
+
     <x-crudPackage::form.image :name="$elementName" :value="filled($stored) ? uploadUrl($stored) : null" :removable="$column->required != 1" />
 @elseif ($upload)
     <div class="flex flex-col gap-3">
+        @if ($rowFile && filled($stored))
+            <input type="hidden" name="{{ crudFieldName($elementName, '_current') }}" value="{{ $stored }}">
+        @endif
+
         <x-crudPackage::form.file
             :name="$elementName"
             :image="$formType->key === 'image'"

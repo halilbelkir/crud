@@ -2,7 +2,7 @@
     'name'        => null,
     'label'       => null,
     'value'       => null,
-    'rows'        => 4,
+    'rows'        => 3,
     'required'    => false,
     'hint'        => null,
     'placeholder' => null,

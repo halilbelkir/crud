@@ -3,8 +3,10 @@
 namespace crudPackage\Http\Controllers;
 
 use crudPackage\Library\ImageUpload\ImageUpload;
+use crudPackage\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Intervention\Image\Drivers\Imagick\Driver;
 use Intervention\Image\ImageManager;
 
@@ -12,6 +14,16 @@ class CkeditorImageUploadController extends Controller
 {
     public function storeImage(Request $request)
     {
+        $module = Str::before((string) $request->query('route'), '.');
+
+        if (blank($module) || ! (Permissions::allows($module . '.edit') || Permissions::allows($module . '.create')))
+        {
+            return response()->json(
+            [
+                'error' => ['message' => 'Maalesef bu işlem için yetkiniz yok!'],
+            ], 401);
+        }
+
         $fileSelector = $request->hasFile('upload') ? 'upload' : 'file';
 
         $validator = validator($request->all(),

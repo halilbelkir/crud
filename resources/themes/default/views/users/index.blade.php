@@ -27,6 +27,7 @@
             ]"
             :create="\crudPackage\Support\Permissions::allows('users.create') ? ['label' => 'Yeni kullanıcı', 'href' => route('users.create')] : null"
             record-label="kullanıcıyı"
+            item-label="kullanıcı"
             empty-title="Kullanıcı bulunamadı"
             empty-message="Aramanıza uyan kullanıcı yok. Filtreleri temizleyip tekrar deneyin."
         />

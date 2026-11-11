@@ -4,6 +4,7 @@
     'rowTitle'    => null,
     'recordLabel' => 'kaydı',
     'compact'     => false,
+    'bulk'        => null,
 ])
 
 @php
@@ -32,21 +33,24 @@
         @break
 
     @case ('check')
-        <span class="relative flex items-center">
-            <input
-                type="checkbox"
+        @php $key = (string) $resolve('value'); @endphp
+
+        <span data-cell="check" class="flex items-center">
+            <x-crudPackage::ui.datatable.checkbox
                 name="selected[]"
-                value="{{ $resolve('value') }}"
-                class="peer absolute inset-0 m-0 w-full h-full opacity-0 appearance-none cursor-pointer"
-            >
-            <span class="shrink-0 w-[18px] h-[18px] rounded-md border-2 border-line-3 flex items-center justify-center text-white transition-colors peer-checked:bg-primary peer-checked:border-primary peer-checked:[&>svg]:opacity-100">
-                <x-crudPackage::ui.icon name="check" :size="11" :stroke="3" class="opacity-0" />
-            </span>
+                :value="$key"
+                :aria-label="trim(($rowTitle ?? $key) . ' seç')"
+                :data-bulk-id="$key"
+                :data-bulk-delete="$bulk['delete'] ?? null"
+                :data-bulk-status="$bulk['status'] ?? null"
+                ::checked="selected.includes({{ \Illuminate\Support\Js::from($key) }})"
+                x-on:change="toggle({{ \Illuminate\Support\Js::from($key) }})"
+            />
         </span>
         @break
 
     @case ('lead')
-        <span class="flex items-center gap-3 min-w-0">
+        <span data-cell="lead" @class(['flex items-center gap-3 min-w-0', $column['class'] ?? '' => filled($column['class'] ?? null)])>
             @unless ($column['noAvatar'] ?? false)
                 <x-crudPackage::ui.avatar
                     :name="$resolve('name', '')"
@@ -55,6 +59,7 @@
                     :contain="$column['logo'] ?? false"
                     :chip="$column['logo'] ?? false"
                     :lead="$column['initials'] ?? false"
+                    :data-plain="($column['plain'] ?? false) ?: null"
                 />
             @endunless
 
@@ -76,7 +81,7 @@
 
     @case ('badge')
         <span class="flex items-center">
-            <x-crudPackage::ui.badge :tone="$resolve('tone', 'accent')">{{ $resolve('value') }}</x-crudPackage::ui.badge>
+            <x-crudPackage::ui.badge :tone="$resolve('tone', 'accent')" :href="$resolve('href')">{{ $resolve('value') }}</x-crudPackage::ui.badge>
         </span>
         @break
 
@@ -93,13 +98,7 @@
         @break
 
     @case ('progress')
-        @php $percent = (int) $resolve('percent', 0); @endphp
-        <span class="flex items-center gap-2">
-            <span class="font-label font-semibold">{{ $resolve('value') }}</span>
-            <span class="w-14 h-1.5 rounded-[3px] bg-line-soft overflow-hidden">
-                <span class="block h-full rounded-[3px] {{ $percent > 0 ? 'bg-primary' : 'bg-line-soft' }}" style="width: {{ $percent }}%"></span>
-            </span>
-        </span>
+        <x-crudPackage::ui.progress :percent="$resolve('percent', 0)" :value="$resolve('value')" />
         @break
 
     @case ('avatars')
@@ -212,6 +211,7 @@
                 $target   = trim(($rowTitle ? $rowTitle . ' isimli ' : '') . $recordLabel);
 
                 $statusItem = [
+                    'status'  => true,
                     'label'   => $isActive ? 'Pasif Et' : 'Aktif Et',
                     'icon'    => $isActive ? 'minus-circle' : 'check-circle',
                     'href'    => route('status.update'),
@@ -231,19 +231,24 @@
                 ];
 
                 $separatorIndex = array_search('separator', $menu, true);
+                $dangerIndex    = collect($menu)->search(fn ($item) => is_array($item) && ($item['danger'] ?? false));
 
-                if ($separatorIndex === false)
+                if ($separatorIndex !== false)
                 {
-                    $menu[] = $statusItem;
+                    array_splice($menu, $separatorIndex + 1, 0, [$statusItem]);
+                }
+                elseif ($dangerIndex !== false)
+                {
+                    array_splice($menu, $dangerIndex, 0, [$statusItem]);
                 }
                 else
                 {
-                    array_splice($menu, $separatorIndex + 1, 0, [$statusItem]);
+                    $menu[] = $statusItem;
                 }
             }
         @endphp
 
-        <span class="flex justify-end">
+        <span data-cell="actions" class="flex justify-end">
             @if ($menu)
                 <x-crudPackage::ui.dropdown>
                     <x-slot:trigger>
@@ -257,8 +262,11 @@
                             :class="open
                                 ? '{{ $compact ? 'bg-ink text-white' : 'bg-ink border-ink text-white' }}'
                                 : '{{ $compact ? 'bg-app text-body' : 'border-line text-muted hover:bg-app hover:border-line-2 hover:text-ink focus-visible:border-primary focus-visible:text-primary' }}'"
+                            data-actions
+                            :data-open="open"
                         >
-                            <x-crudPackage::ui.icon name="dots" :size="18" />
+                            <x-crudPackage::ui.icon name="dots" :size="18" data-actions-icon />
+                            <span data-actions-label class="sr-only">İşlemler</span>
                         </button>
                     </x-slot:trigger>
 
@@ -292,6 +300,7 @@
                                 :disabled="$item['disabled'] ?? false"
                                 :copy="$item['copy'] ?? null"
                                 :copied="$item['copied'] ?? 'Kopyalandı'"
+                                :data-menu-status="$item['status'] ?? null"
                             >
                                 {{ $item['label'] ?? '' }}
                             </x-crudPackage::ui.dropdown-item>
@@ -303,8 +312,15 @@
         @break
 
     @default
-        <span class="flex items-center gap-2 min-w-0 pr-4">
-            @if (($sub = $resolve('sub')) || ($column['wrap'] ?? false))
+        @php
+            $class = $resolve('class');
+            $href  = $resolve('href');
+        @endphp
+
+        <span data-cell="text" @class(['flex items-center gap-2 min-w-0 pr-4', (string) $class => filled($class)])>
+            @if ($href)
+                <a href="{{ $href }}" class="min-w-0 truncate">{{ $resolve('value') }}</a>
+            @elseif (($sub = $resolve('sub')) || ($column['wrap'] ?? false))
                 <span class="min-w-0">
                     <span class="block break-words text-body">{{ $resolve('value') }}</span>
 

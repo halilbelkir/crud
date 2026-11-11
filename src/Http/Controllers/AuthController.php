@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class AuthController extends Controller
 {
@@ -155,14 +156,19 @@ class AuthController extends Controller
         [
             'email' => ['required', 'email'],
         ],
-        [],
+        [
+            'email.required' => 'Geçerli bir e-posta adresi yazın.',
+            'email.email'    => 'Geçerli bir e-posta adresi yazın.',
+        ],
         [
             'email' => 'E-posta',
         ]);
 
+        $email = $request->string('email')->toString();
+
         try
         {
-            $status = Password::sendResetLink($request->only('email'));
+            $status = Password::sendResetLink(['email' => $email]);
         }
         catch (\Throwable $exception)
         {
@@ -174,23 +180,26 @@ class AuthController extends Controller
             ]);
         }
 
-        if ($status === Password::RESET_THROTTLED)
+        return back()->with(
+        [
+            'password_sent'      => $email,
+            'password_throttled' => $status === Password::RESET_THROTTLED,
+        ]);
+    }
+
+    public function resetForm(Request $request): View
+    {
+        $email   = $request->string('email')->toString();
+        $token   = $request->string('token')->toString();
+        $expired = (bool) session('password_expired');
+
+        if (! $expired && ! session('password_done') && $email !== '' && $token !== '')
         {
-            throw ValidationException::withMessages(
-            [
-                'email' => 'Yakın zamanda şifre sıfırlama talebinde bulundunuz, lütfen e-postanızı kontrol edin.',
-            ]);
+            $user    = Password::broker()->getUser(['email' => $email]);
+            $expired = ! $user || ! Password::broker()->tokenExists($user, $token);
         }
 
-        if ($status !== Password::RESET_LINK_SENT)
-        {
-            throw ValidationException::withMessages(
-            [
-                'email' => 'Bu e-posta adresiyle kayıtlı bir hesap bulunamadı.',
-            ]);
-        }
-
-        return back()->with('status', 'Sıfırlama bağlantısı e-posta adresinize gönderildi.');
+        return view('crudPackage::auth.reset', compact('expired'));
     }
 
     public function passwordResetUpdate(Request $request): RedirectResponse
@@ -221,14 +230,15 @@ class AuthController extends Controller
 
         if ($status !== Password::PASSWORD_RESET)
         {
-            throw ValidationException::withMessages(
-            [
-                'email' => 'Sıfırlama bağlantısı geçersiz veya süresi dolmuş. Lütfen yeni bağlantı isteyin.',
-            ]);
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => 'Sıfırlama bağlantısı geçersiz veya süresi dolmuş. Lütfen yeni bağlantı isteyin.'])
+                ->with('password_expired', true);
         }
 
-        return redirect()->route('login')->with('status', 'Şifreniz güncellendi, yeni şifrenizle giriş yapabilirsiniz.');
+        return redirect()->route('password.reset')->with('password_done', $request->string('email')->toString());
     }
+
     public function logout()
     {
         Session::flush();

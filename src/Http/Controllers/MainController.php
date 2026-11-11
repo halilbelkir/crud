@@ -4,6 +4,7 @@ namespace crudPackage\Http\Controllers;
 
 use crudPackage\Models\Crud;
 use crudPackage\Models\CrudItem;
+use crudPackage\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Session;
 
@@ -12,6 +13,8 @@ class MainController extends Controller
 {
     public function crud(Request $request,Crud $crud)
     {
+        Permissions::authorize('menus.edit');
+
         try
         {
             return response()->json(

@@ -44,7 +44,7 @@ class ImageUpload
         $fileName = $imageName[0];
         $filePath = $imageName[1];
 
-        if (strstr($image->getMimeType(),"image"))
+        if (strstr($image->getMimeType(),"image") && ! str_contains($image->getMimeType(), 'svg'))
         {
             $manager = new ImageManager(new Driver());
             $img     = $manager->read(file_get_contents($image));
@@ -67,9 +67,6 @@ class ImageUpload
         $this->storage->delete($image);
     }
 
-    /**
-     * @return \Illuminate\Contracts\Filesystem\Filesystem
-     */
     public function getStorage(): \Illuminate\Contracts\Filesystem\Filesystem
     {
         return $this->storage;

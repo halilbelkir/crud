@@ -15,7 +15,7 @@
 
 <x-crudPackage::form.field :label="$label" :name="$name" :required="$required" :hint="$hint" :plain="$plain">
     <div
-        x-data="editorField({ upload: '{{ route('ckeditor.imageUpload') }}' })"
+        x-data="editorField({ upload: '{{ route('ckeditor.imageUpload', ['route' => request()->route()?->getName()]) }}' })"
         style="--editor-height: {{ (int) $height }}px"
         @class(['editor-field', 'editor-field-invalid' => (bool) $error])
     >

@@ -9,7 +9,9 @@
     'heading'     => null,
     'subheading'  => null,
     'recordLabel' => 'kaydı',
+    'itemLabel'   => 'kayıt',
     'unit'        => 'kayıttan',
+    'total'       => null,
     'dim'         => null,
     'details'     => null,
     'emptyTitle'   => 'Sonuç bulunamadı',
@@ -35,9 +37,23 @@
 
     $sortUrl = $sortAlias ? route('reorder', array_filter(['locale' => request()->route('locale')])) : null;
 
+    if ($sortField === null && $defaultSort = collect($columns)->first(fn ($column) => isset($column['sorted'])))
+    {
+        $sortField     = $defaultSort['sortable'];
+        $sortDirection = $defaultSort['sorted'];
+    }
+
+    $handleColumn = $sortAlias ? collect($columns)->first(fn ($column) => $column['handle'] ?? false) : null;
+    $columns      = $handleColumn ? array_values(array_filter($columns, fn ($column) => ! ($column['handle'] ?? false))) : $columns;
+
     $gridCols = collect($columns)
         ->map(function ($column)
         {
+            if (($column['type'] ?? null) === 'actions')
+            {
+                return 'var(--actions-column, ' . ($column['width'] ?? '60px') . ')';
+            }
+
             if (isset($column['width']))
             {
                 return $column['width'];
@@ -45,7 +61,7 @@
 
             return match ($column['type'] ?? 'text')
             {
-                'check'   => '44px',
+                'check'   => 'var(--check-column, 44px)',
                 'expand'  => '44px',
                 'actions' => '60px',
                 default   => '1fr',
@@ -53,7 +69,7 @@
         })
         ->implode(' ');
 
-    $gridCols = $sortAlias ? '44px ' . $gridCols : $gridCols;
+    $gridCols = $sortAlias ? ($handleColumn ? '88px ' : '44px ') . $gridCols : $gridCols;
 
     $resolve = static function ($column, $key, $row, $default = null)
     {
@@ -90,6 +106,21 @@
     $metaColumns = $declaredMobile->isNotEmpty()
         ? $declaredMobile
         : collect($columns)->filter(fn ($column) => in_array($column['type'] ?? 'text', ['text', 'badge'], true))->take(3);
+
+    $bulkFor = static function ($row) use ($actionsColumn, $resolve)
+    {
+        $menu   = $actionsColumn ? (array) $resolve($actionsColumn, 'menu', $row, []) : [];
+        $delete = collect($menu)->first(fn ($item) => is_array($item) && ($item['method'] ?? null) === 'DELETE' && ($item['danger'] ?? false));
+        $toggle = $actionsColumn ? $resolve($actionsColumn, 'status', $row, true) : false;
+
+        return
+            [
+                'delete' => $delete['href'] ?? null,
+                'status' => $toggle && $row instanceof \Illuminate\Database\Eloquent\Model && \crudPackage\Support\Status::allows($row)
+                    ? \crudPackage\Support\Status::alias($row)
+                    : null,
+            ];
+    };
 @endphp
 
 <div class="flex flex-col gap-2.5 min-h-0 lg:contents">
@@ -114,10 +145,17 @@
     </div>
 @endif
 
-<div data-datatable {{ $attributes->class('bg-card border border-line rounded-card flex flex-col') }}>
+<div
+    data-datatable
+    @if ($checkColumn)
+        x-data="bulkSelect({{ \Illuminate\Support\Js::from($itemLabel) }}, {{ \Illuminate\Support\Js::from(route('status.update')) }})"
+        @content-refreshed.window="prune()"
+    @endif
+    {{ $attributes->class('bg-card border border-line rounded-card flex flex-col') }}
+>
 
     @if ($hasToolbar)
-        <div class="lg:hidden px-3.5 py-3 border-b border-line-soft flex items-center gap-2">
+        <div data-mobile-toolbar class="lg:hidden px-3.5 py-3 border-b border-line-soft flex items-center gap-2">
             @if ($search)
                 <x-crudPackage::ui.datatable.search :search="$search" compact />
             @endif
@@ -125,13 +163,15 @@
             <x-crudPackage::ui.datatable.sort :columns="$columns" />
 
             @if ($exportUrl)
-                <x-crudPackage::ui.datatable.export compact />
+                <span data-table-export class="contents">
+                    <x-crudPackage::ui.datatable.export compact />
+                </span>
             @endif
         </div>
 
         @if ($hasFilters || $isPaginator)
-            <div data-refresh="filters" class="lg:hidden px-3.5 py-2.5 border-b border-line-soft flex items-center gap-2 flex-wrap">
-                <x-crudPackage::ui.datatable.filters :filters="$filters" :per-page="$isPaginator" compact />
+            <div data-refresh="filters" data-mobile-toolbar class="lg:hidden px-3.5 py-2.5 border-b border-line-soft flex items-center gap-2 flex-wrap">
+                <x-crudPackage::ui.datatable.filters :filters="$filters" :per-page="$isPaginator" :active="$activeFilters" compact />
 
                 @if ($activeFilters->isNotEmpty())
                     <a href="{{ $clearUrl }}" x-data @click.prevent="window.clearFilters(@js($activeFilters))" class="font-label text-[11px] font-semibold text-muted whitespace-nowrap flex-none">Temizle</a>
@@ -139,12 +179,12 @@
             </div>
         @endif
 
-        <div class="hidden lg:flex px-5 py-4 border-b border-line-soft items-center gap-3 flex-wrap">
+        <div data-table-toolbar class="hidden lg:flex px-5 py-4 border-b border-line-soft items-center gap-3 flex-wrap">
             @if ($search)
                 <x-crudPackage::ui.datatable.search :search="$search" />
             @endif
 
-            <x-crudPackage::ui.datatable.filters :filters="$filters" :per-page="$isPaginator" />
+            <x-crudPackage::ui.datatable.filters :filters="$filters" :per-page="$isPaginator" :active="$activeFilters" />
 
             <span data-refresh="clear" class="contents">
                 @if ($activeFilters->isNotEmpty())
@@ -152,16 +192,14 @@
                 @endif
             </span>
 
-            <div class="ml-auto flex items-center gap-2.5 flex-none">
-                @if ($exportUrl)
-                    <x-crudPackage::ui.datatable.export />
-                @endif
-
-                @foreach ($creates as $action)
-                    <x-crudPackage::ui.datatable.create :create="$action" />
-                @endforeach
-            </div>
+            <x-crudPackage::ui.datatable.actions :export="$exportUrl" :creates="$creates" />
         </div>
+    @endif
+
+    @if ($exportUrl || $creates)
+        @push('page-actions')
+            <x-crudPackage::ui.datatable.actions :export="$exportUrl" :creates="$creates" data-refresh="page-actions" />
+        @endpush
     @endif
 
     <div data-refresh="rows" class="contents">
@@ -169,6 +207,7 @@
     @if ($hasRows)
         <div class="hidden lg:block">
             <div
+                data-table-head
                 @class([
                     'grid items-center gap-x-6 px-5 h-[46px] bg-subtle border-b border-line-soft label-caps text-[11px]',
                     'rounded-t-card' => ! $hasToolbar,
@@ -176,10 +215,16 @@
                 style="grid-template-columns: {{ $gridCols }}"
             >
                 @if ($sortAlias)
-                    <span></span>
+                    <span data-drag-head>{{ $handleColumn['label'] ?? '' }}</span>
                 @endif
 
                 @foreach ($columns as $column)
+                    @if (($column['type'] ?? null) === 'check')
+                        <x-crudPackage::ui.datatable.select-all />
+
+                        @continue
+                    @endif
+
                     @php
                         $field  = is_string($column['sortable'] ?? null) ? $column['sortable'] : null;
                         $sorted = $field !== null && $field === $sortField;
@@ -193,6 +238,7 @@
                             <button
                                 type="button"
                                 x-data
+                                data-sort="{{ $sorted ? $sortDirection : '' }}"
                                 @click="window.applyParams({ sirala: @js($field), yon: @js($sorted && $sortDirection === 'asc' ? 'desc' : 'asc') })"
                                 @class([
                                     'flex items-center gap-1.5 transition-colors',
@@ -218,10 +264,14 @@
 
             <div @if ($sortAlias) x-data x-init="window.initSorting($el, @js($sortUrl), @js($sortAlias))" @endif>
                 @foreach ($rows as $row)
-                    <div @if ($details) x-data="{ open: false }" @endif class="border-b border-line-softer last:border-b-0">
+                    <div @if ($details) x-data="{ open: false }" @endif data-table-item class="border-b border-line-softer last:border-b-0">
                         <div
+                            data-table-row
                             @if ($sortAlias)
                                 data-row="{{ $row->getKey() }}"
+                            @endif
+                            @if ($checkColumn)
+                                :data-selected="selected.includes({{ \Illuminate\Support\Js::from((string) $resolve($checkColumn, 'value', $row)) }})"
                             @endif
                             @class([
                                 'grid items-center gap-x-6 px-5 min-h-16 text-sm hover:bg-subtle',
@@ -230,8 +280,12 @@
                             style="grid-template-columns: {{ $gridCols }}"
                         >
                             @if ($sortAlias)
-                                <span data-drag class="flex items-center text-disabled cursor-grab active:cursor-grabbing touch-none">
+                                <span data-drag class="flex items-center gap-1.5 text-disabled cursor-grab active:cursor-grabbing touch-none">
                                     <x-crudPackage::ui.icon name="grip" :size="18" />
+
+                                    @if ($handleColumn)
+                                        <span data-drag-number class="font-label text-[13px] font-semibold text-body">{{ $resolve($handleColumn, 'value', $row) }}</span>
+                                    @endif
                                 </span>
                             @endif
 
@@ -241,6 +295,7 @@
                                     :row="$row"
                                     :row-title="$rowTitle($row)"
                                     :record-label="$recordLabel"
+                                    :bulk="($column['type'] ?? null) === 'check' ? $bulkFor($row) : null"
                                 />
                             @endforeach
                         </div>
@@ -266,25 +321,39 @@
         </div>
 
         <div class="lg:hidden" @if ($sortAlias) x-data x-init="window.initSorting($el, @js($sortUrl), @js($sortAlias))" @endif>
+            @if ($checkColumn)
+                <div data-mobile-select-all class="px-3.5 py-2.5 border-b border-line-softer">
+                    <x-crudPackage::ui.datatable.select-all label />
+                </div>
+            @endif
+
             @foreach ($rows as $row)
                 <div
+                    data-mobile-card
                     @if ($sortAlias)
                         data-row="{{ $row->getKey() }}"
+                    @endif
+                    @if ($checkColumn)
+                        :data-selected="selected.includes({{ \Illuminate\Support\Js::from((string) $resolve($checkColumn, 'value', $row)) }})"
                     @endif
                     @class([
                         'px-3.5 py-3 border-b border-line-softer flex flex-col gap-[9px] last:border-b-0',
                         'opacity-[0.62]' => $dim instanceof \Closure && $dim($row),
                     ])
                 >
-                    <div class="flex items-center gap-[11px]">
+                    <div data-mobile-head class="flex items-center gap-[11px]">
                         @if ($sortAlias)
-                            <span data-drag class="flex items-center shrink-0 text-disabled cursor-grab active:cursor-grabbing touch-none">
+                            <span data-drag class="flex items-center gap-1.5 shrink-0 text-disabled cursor-grab active:cursor-grabbing touch-none">
                                 <x-crudPackage::ui.icon name="grip" :size="18" />
+
+                                @if ($handleColumn)
+                                    <span data-drag-number class="font-label text-[13px] font-semibold text-body">{{ $resolve($handleColumn, 'value', $row) }}</span>
+                                @endif
                             </span>
                         @endif
 
                         @if ($checkColumn)
-                            <x-crudPackage::ui.datatable.cell :column="$checkColumn" :row="$row" />
+                            <x-crudPackage::ui.datatable.cell :column="$checkColumn" :row="$row" :row-title="$rowTitle($row)" :bulk="$bulkFor($row)" />
                         @endif
 
                         @if ($leadColumn)
@@ -295,10 +364,18 @@
                                 :chip="$leadColumn['logo'] ?? false"
                                 :lead="$leadColumn['initials'] ?? false"
                                 :size="36"
+                                :data-plain="($leadColumn['plain'] ?? false) ?: null"
+                                data-mobile-avatar
                             />
 
-                            <span class="min-w-0 flex-1">
-                                <span class="block text-sm font-medium truncate">{{ $resolve($leadColumn, 'name', $row) }}</span>
+                            <span data-mobile-title @class(['min-w-0 flex-1', $leadColumn['class'] ?? '' => filled($leadColumn['class'] ?? null)])>
+                                <span class="block text-sm font-medium truncate">
+                                    {{ $resolve($leadColumn, 'name', $row) }}
+
+                                    @if ($tag = $resolve($leadColumn, 'tag', $row))
+                                        <span class="font-label text-[10px] font-semibold text-accent tracking-[0.08em]">{{ $tag }}</span>
+                                    @endif
+                                </span>
                                 <span class="block text-xs text-muted truncate">{{ $resolve($leadColumn, 'sub', $row) }}</span>
                             </span>
                         @endif
@@ -321,18 +398,24 @@
                     </div>
 
                     @if ($metaColumns->isNotEmpty() || $progressColumn)
-                        <div class="flex items-center gap-3 border-t border-line-softer pt-2 text-[12.5px] text-muted">
+                        <div data-mobile-meta class="flex items-center gap-3 border-t border-line-softer pt-2 text-[12.5px] text-muted">
                             @foreach ($metaColumns as $column)
                                 @switch ($column['type'] ?? 'text')
                                     @case ('badge')
-                                        <x-crudPackage::ui.badge :tone="$resolve($column, 'tone', $row, 'accent')" class="!h-[22px] !text-[10.5px]">
+                                        @php $badgeHref = $resolve($column, 'href', $row); @endphp
+
+                                        <x-crudPackage::ui.badge :tone="$resolve($column, 'tone', $row, 'accent')" :href="$badgeHref" :class="$badgeHref ? '' : '!h-[22px] !text-[10.5px]'">
                                             {{ $resolve($column, 'value', $row) }}
                                         </x-crudPackage::ui.badge>
 
                                         @break
 
                                     @case ('text')
-                                        <span class="truncate">{{ $resolve($column, 'value', $row) }}</span>
+                                        @if (array_intersect_key($column, array_flip(['href', 'sub', 'class'])))
+                                            <x-crudPackage::ui.datatable.cell :column="$column" :row="$row" />
+                                        @else
+                                            <span class="truncate">{{ $resolve($column, 'value', $row) }}</span>
+                                        @endif
 
                                         @break
 
@@ -347,20 +430,13 @@
                             @endforeach
 
                             @if ($progressColumn)
-                                @php $percent = (int) $resolve($progressColumn, 'percent', $row, 0); @endphp
-
-                                <span class="ml-auto flex items-center gap-2 shrink-0">
-                                    <span class="font-label font-semibold text-ink">{{ $resolve($progressColumn, 'value', $row) }}</span>
-                                    <span class="w-[46px] h-1.5 rounded-[3px] bg-line-soft overflow-hidden">
-                                        <span class="block h-full rounded-[3px] bg-primary" style="width: {{ $percent }}%"></span>
-                                    </span>
-                                </span>
+                                <x-crudPackage::ui.progress :percent="$resolve($progressColumn, 'percent', $row, 0)" :value="$resolve($progressColumn, 'value', $row)" compact />
                             @endif
                         </div>
                     @endif
 
                     @if ($fieldColumns->isNotEmpty())
-                        <div class="flex flex-col gap-2.5 border-t border-line-softer pt-2.5">
+                        <div data-mobile-fields class="flex flex-col gap-2.5 border-t border-line-softer pt-2.5">
                             @foreach ($fieldColumns as $column)
                                 <div class="flex flex-col gap-1.5">
                                     <span class="label-caps">{{ $column['label'] ?? '' }}</span>
@@ -375,19 +451,27 @@
         </div>
 
         @if ($isPaginator)
-            <x-crudPackage::ui.pagination :rows="$rows" :unit="$unit" class="lg:border-t lg:border-line-soft" />
+            <x-crudPackage::ui.pagination :rows="$rows" :unit="$unit" :item="$itemLabel" :all="$total" class="lg:border-t lg:border-line-soft" />
         @endif
     @else
-        <x-crudPackage::ui.empty-state :title="$emptyTitle" :message="$emptyMessage">
+        <x-crudPackage::ui.empty-state :title="$emptyTitle" :message="$emptyMessage" :filtered="$activeFilters->isNotEmpty()">
             @if ($activeFilters->isNotEmpty())
                 <x-slot:action>
                     <x-crudPackage::ui.button :href="$clearUrl" x-data @click.prevent="window.clearFilters({{ \Illuminate\Support\Js::from($activeFilters) }})" variant="outline" size="sm">Filtreleri temizle</x-crudPackage::ui.button>
                 </x-slot:action>
             @endif
         </x-crudPackage::ui.empty-state>
+
+        @if ($isPaginator && $activeFilters->isNotEmpty())
+            <x-crudPackage::ui.pagination :rows="$rows" :unit="$unit" :item="$itemLabel" :all="$total" />
+        @endif
     @endif
 
     </div>
+
+    @if ($checkColumn)
+        <x-crudPackage::ui.datatable.bulk :label="$itemLabel" />
+    @endif
 
 </div>
 

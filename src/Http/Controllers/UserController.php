@@ -20,8 +20,7 @@ class UserController extends Controller
 {
     public function index(Request $request): View|Response
     {
-        $records = $this->scoped($request)
-            ->with('roleGroup')
+        $filtered = $this->scoped($request)
             ->when($request->filled('q'), function ($query) use ($request)
             {
                 $term = Search::pattern((string) $request->string('q'));
@@ -32,7 +31,10 @@ class UserController extends Controller
                         ->orWhere('email', 'like', $term);
                 });
             })
-            ->when($request->filled('status'), fn ($query) => $query->where('status', $request->integer('status')))
+            ->when($request->filled('status'), fn ($query) => $query->where('status', $request->integer('status')));
+
+        $records = (clone $filtered)
+            ->with('roleGroup')
             ->when($request->filled('role'), fn ($query) => $query->where('role_group_id', $request->integer('role')))
             ->orderByDesc('id');
 
@@ -44,8 +46,14 @@ class UserController extends Controller
             return $export;
         }
 
-        $users  = $records->paginate(Table::perPage())->withQueryString();
-        $roles  = $this->roles($request);
+        $users      = $records->paginate(Table::perPage())->withQueryString();
+        $roles      = $this->roles($request);
+        $roleCounts = (clone $filtered)
+            ->toBase()
+            ->selectRaw('role_group_id, count(*) as total')
+            ->groupBy('role_group_id')
+            ->pluck('total', 'role_group_id')
+            ->all();
         $total   = $this->scoped($request)->count();
         $active  = $this->scoped($request)->where('status', 1)->count();
         $pending = $this->scoped($request)->where('force_password_change', 1)->count();
@@ -77,7 +85,7 @@ class UserController extends Controller
             ],
         ];
 
-        return view('crudPackage::users.index', compact('users', 'roles', 'columns', 'metrics', 'total', 'active', 'pending'));
+        return view('crudPackage::users.index', compact('users', 'roles', 'roleCounts', 'columns', 'metrics', 'total', 'active', 'pending'));
     }
 
     protected function columns(): array
@@ -101,6 +109,7 @@ class UserController extends Controller
                 'width' => '1.2fr',
                 'value' => fn (User $user) => $user->roleGroup?->title ?? 'Yetkisiz',
                 'tone'  => fn (User $user) => $user->role_group_id == 1 ? 'primary' : 'accent',
+                'href'  => fn (User $user) => $user->roleGroup && Permissions::allows('role-groups.show') ? route('role-groups.show', $user->roleGroup) : null,
             ],
             [
                 'type'     => 'status',
@@ -253,11 +262,7 @@ class UserController extends Controller
 
     protected function scoped(Request $request)
     {
-        $user = $request->user();
-
-        return User::query()
-            ->whereKeyNot($user->getKey())
-            ->when($user->role_group_id != 1, fn ($query) => $query->where('role_group_id', $user->role_group_id));
+        return User::query()->visible();
     }
 
     protected function roles(Request $request): array

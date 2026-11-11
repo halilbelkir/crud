@@ -17,8 +17,7 @@ class LogController extends Controller
 {
     public function index(Request $request): View|Response
     {
-        $records = Activity::query()
-            ->with('causer')
+        $filtered = Activity::query()
             ->when($request->filled('q'), function ($query) use ($request)
             {
                 $term   = (string) $request->string('q');
@@ -46,25 +45,34 @@ class LogController extends Controller
             ->when($request->filled('baslangic'), fn ($query) => $query->whereDate('created_at', '>=', $request->date('baslangic')))
             ->when($request->filled('bitis'), fn ($query) => $query->whereDate('created_at', '<=', $request->date('bitis')))
             ->when($request->filled('table'), fn ($query) => $query->where('log_name', $request->string('table')))
+            ->when($request->filled('user'), fn ($query) => $query->where('causer_id', $request->integer('user')));
+
+        $records = (clone $filtered)
+            ->with('causer')
             ->when($request->filled('event'), fn ($query) => $query->where('description', $request->string('event')))
-            ->when($request->filled('user'), fn ($query) => $query->where('causer_id', $request->integer('user')))
             ->orderByDesc('id');
 
         $columns = $this->columns();
-        $records = Table::sort($records, $columns);
+        $records = Table::sort($records, array_merge($columns, $this->sorts()));
 
         if ($export = Table::export($records, $columns, 'Geçmiş'))
         {
             return $export;
         }
 
-        $logs   = $records->paginate(Table::perPage())->withQueryString();
-        $tables = ActivityLog::tables();
-        $users  = User::orderBy('name')->pluck('name', 'id')->all();
-        $events = collect(ActivityLog::events())->map(fn ($event) => $event['label'])->all();
-        $total  = Activity::count();
+        $logs        = $records->paginate(Table::perPage())->withQueryString();
+        $tables      = ActivityLog::tables();
+        $users       = User::orderBy('name')->pluck('name', 'id')->all();
+        $events      = collect(ActivityLog::events())->map(fn ($event) => $event['label'])->all();
+        $total       = Activity::count();
+        $eventCounts = (clone $filtered)
+            ->toBase()
+            ->selectRaw('description, count(*) as total')
+            ->groupBy('description')
+            ->pluck('total', 'description')
+            ->all();
 
-        return view('crudPackage::logs.index', compact('logs', 'columns', 'tables', 'users', 'events', 'total'));
+        return view('crudPackage::logs.index', compact('logs', 'columns', 'tables', 'users', 'events', 'total', 'eventCounts'));
     }
 
     public function show(Activity $log): View
@@ -76,6 +84,21 @@ class LogController extends Controller
         $snapshot   = ActivityLog::attributes($after ?? $before);
 
         return view('crudPackage::logs.detail', compact('log', 'changes', 'snapshot'));
+    }
+
+    protected function sorts(): array
+    {
+        return [
+            ['sortable' => 'log_name'],
+            ['sortable' => 'subject_id'],
+            [
+                'sortable' => 'causer_id',
+                'order'    => fn ($query, string $direction) => $query->orderBy(
+                    User::select('name')->whereColumn((new User)->qualifyColumn('id'), $query->qualifyColumn('causer_id')),
+                    $direction
+                ),
+            ],
+        ];
     }
 
     protected function columns(): array

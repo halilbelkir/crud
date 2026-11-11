@@ -127,10 +127,11 @@ class RoleGroupController extends Controller
 
     public function create(Request $request): View
     {
-        $roleGroup = new RoleGroup;
-        $groups    = $this->groups($roleGroup);
+        $roleGroup   = new RoleGroup;
+        $groups      = $this->groups($roleGroup);
+        $permissions = $this->labels();
 
-        return view($request->ajax() ? 'crudPackage::roleGroups.form' : 'crudPackage::roleGroups.edit', compact('roleGroup', 'groups'));
+        return view($request->ajax() ? 'crudPackage::roleGroups.form' : 'crudPackage::roleGroups.edit', compact('roleGroup', 'groups', 'permissions'));
     }
 
     public function store(Request $request): RedirectResponse
@@ -160,16 +161,25 @@ class RoleGroupController extends Controller
     {
         $roleGroup->loadCount('users');
 
-        $groups = $this->groups($roleGroup);
+        $groups      = $this->groups($roleGroup);
+        $permissions = $this->labels();
 
-        return view('crudPackage::roleGroups.detail', compact('roleGroup', 'groups'));
+        return view('crudPackage::roleGroups.detail', compact('roleGroup', 'groups', 'permissions'));
     }
 
     public function edit(Request $request, RoleGroup $roleGroup): View
     {
-        $groups = $this->groups($roleGroup);
+        $roleGroup->loadCount('users');
 
-        return view($request->ajax() ? 'crudPackage::roleGroups.form' : 'crudPackage::roleGroups.edit', compact('roleGroup', 'groups'));
+        $groups      = $this->groups($roleGroup);
+        $permissions = $this->labels();
+
+        return view($request->ajax() ? 'crudPackage::roleGroups.form' : 'crudPackage::roleGroups.edit', compact('roleGroup', 'groups', 'permissions'));
+    }
+
+    protected function labels(): array
+    {
+        return array_map(fn (array $permission) => $permission['title'], $this->permissions);
     }
 
     public function update(Request $request, RoleGroup $roleGroup): RedirectResponse
@@ -288,13 +298,14 @@ class RoleGroupController extends Controller
             foreach ($this->permissions as $key => $permission)
             {
                 $items[] = [
+                    'key'     => $key,
                     'name'    => 'permissions[' . $crud->id . '][' . $key . ']',
                     'label'   => $permission['title'],
                     'checked' => (bool) $role?->{$permission['column']},
                 ];
             }
 
-            $groups[] = ['label' => $crud->title, 'items' => $items];
+            $groups[] = ['label' => $crud->title, 'kind' => $crud->main == 1 ? 'system' : 'content', 'items' => $items];
         }
 
         foreach ($menus as $menu)
@@ -303,8 +314,10 @@ class RoleGroupController extends Controller
 
             $groups[] = [
                 'label' => $menu->title,
+                'kind'  => 'special',
                 'items' => [
                     [
+                        'key'     => 1,
                         'name'    => 'special_permissions[' . $menu->id . '][1]',
                         'label'   => $this->permissions[1]['title'],
                         'checked' => (bool) $role?->browse,

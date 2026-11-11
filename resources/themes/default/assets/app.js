@@ -389,7 +389,8 @@ Alpine.store('dialog',
 
     notify(title, message = '', tone = 'success')
     {
-        this.result = { open: true, title, message, tone };
+        this.confirm.open = false;
+        this.result       = { open: true, title, message, tone };
     },
 
     dismiss()
@@ -736,31 +737,186 @@ const SECRET_HEADER = 'X-Secret-Key';
 let secretWaiters = [];
 let secretExpiry  = null;
 
+async function writeClipboard(text)
+{
+    try
+    {
+        await navigator.clipboard.writeText(text);
+    }
+    catch (error)
+    {
+        const holder = document.createElement('textarea');
+
+        holder.value = text;
+        holder.style.position = 'fixed';
+        holder.style.opacity = '0';
+
+        document.body.appendChild(holder);
+        holder.select();
+
+        try { document.execCommand('copy'); } catch (fallbackError) {}
+
+        holder.remove();
+    }
+}
+
 Alpine.data('copyText', (text, message = 'Kopyalandı') => (
 {
     async copy()
     {
-        try
-        {
-            await navigator.clipboard.writeText(text);
-        }
-        catch (error)
-        {
-            const holder = document.createElement('textarea');
-
-            holder.value = text;
-            holder.style.position = 'fixed';
-            holder.style.opacity = '0';
-
-            document.body.appendChild(holder);
-            holder.select();
-
-            try { document.execCommand('copy'); } catch (fallbackError) {}
-
-            holder.remove();
-        }
+        await writeClipboard(text);
 
         Alpine.store('toast').show(message);
+    },
+}));
+
+function slugText(text)
+{
+    return text
+        .replace(/ı/g, 'i')
+        .replace(/İ/g, 'I')
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .replace(/@/g, '-at-')
+        .replace(/_/g, '-')
+        .toLowerCase()
+        .replace(/[^-a-z0-9\s]+/g, '')
+        .replace(/[-\s]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+}
+
+function savedFileName(original, taken)
+{
+    const dot       = original.lastIndexOf('.');
+    const base      = slugText(dot > 0 ? original.slice(0, dot) : original);
+    const extension = slugText(dot > 0 ? original.slice(dot + 1) : '');
+    let name        = base + '.' + extension;
+    let index       = 1;
+
+    while (taken.includes(name))
+    {
+        name = base + '-' + index++ + '.' + extension;
+    }
+
+    return name;
+}
+
+function fileSize(bytes)
+{
+    if (bytes < 1024)
+    {
+        return bytes + ' B';
+    }
+
+    if (bytes < 1048576)
+    {
+        return (bytes / 1024).toFixed(1).replace('.', ',') + ' KB';
+    }
+
+    return (bytes / 1048576).toFixed(2).replace('.', ',') + ' MB';
+}
+
+Alpine.data('mediaLibrary', () => (
+{
+    selected: null,
+    copied: false,
+
+    select(file)
+    {
+        this.selected = this.selected?.path === file.path ? null : file;
+        this.copied   = false;
+    },
+
+    clear()
+    {
+        this.selected = null;
+        this.copied   = false;
+    },
+
+    async copy()
+    {
+        await writeClipboard(this.selected.url);
+
+        this.copied = true;
+    },
+
+    remove(form)
+    {
+        Alpine.store('dialog').ask(
+        {
+            title: this.selected.name + ' silinsin mi?',
+            message: 'Dosyayı kullanan sayfalarda görsel görünmez olur.',
+            confirmLabel: 'Evet, sil',
+            action: async () =>
+            {
+                await window.submitForm(form);
+
+                this.clear();
+            },
+        });
+    },
+}));
+
+Alpine.data('mediaUpload', (taken = []) => (
+{
+    queue: [],
+    over: false,
+
+    get rows()
+    {
+        const used = [...taken];
+
+        return this.queue.map(file =>
+        {
+            const saved = savedFileName(file.name, used);
+
+            used.push(saved);
+
+            return { name: file.name, size: fileSize(file.size), saved };
+        });
+    },
+
+    add(list)
+    {
+        [...list].forEach(file =>
+        {
+            if (! this.queue.some(item => item.name === file.name && item.size === file.size))
+            {
+                this.queue.push(file);
+            }
+        });
+
+        this.sync();
+    },
+
+    remove(index)
+    {
+        this.queue.splice(index, 1);
+        this.sync();
+    },
+
+    sync()
+    {
+        const transfer = new DataTransfer();
+
+        this.queue.forEach(file => transfer.items.add(file));
+
+        this.$refs.input.files = transfer.files;
+    },
+}));
+
+Alpine.data('mediaFolder', (location = '') => (
+{
+    name: '',
+
+    get slug()
+    {
+        return this.name.split('_').map(part => slugText(part)).filter(Boolean).join('_');
+    },
+
+    get target()
+    {
+        return location + this.slug;
     },
 }));
 
@@ -1063,6 +1219,154 @@ Alpine.data('relationshipForm', (config = {}) => (
     },
 }));
 
+Alpine.data('crudFields', (config = {}) => (
+{
+    dirty: false,
+    row: null,
+    text: '{}',
+    catalog: config.catalog || {},
+    typeKeys: config.typeKeys || {},
+    types: config.types || {},
+
+    edit(row)
+    {
+        this.row  = row;
+        this.text = this.pretty(row.querySelector('[data-detail]').value);
+
+        this.$dispatch('drawer-open', 'crud-detail');
+    },
+
+    pretty(value)
+    {
+        try
+        {
+            return JSON.stringify(JSON.parse(value || '{}'), null, 2);
+        }
+        catch (error)
+        {
+            return value;
+        }
+    },
+
+    get kind()
+    {
+        return this.row ? this.row.dataset.kind : '';
+    },
+
+    get parsed()
+    {
+        try
+        {
+            const value = JSON.parse(this.text.trim() || '{}');
+
+            if (this.kind === 'repeater')
+            {
+                return Array.isArray(value) ? value : null;
+            }
+
+            return value !== null && typeof value === 'object' && ! Array.isArray(value) ? value : null;
+        }
+        catch (error)
+        {
+            return null;
+        }
+    },
+
+    get error()
+    {
+        try
+        {
+            JSON.parse(this.text.trim() || '{}');
+        }
+        catch (error)
+        {
+            return 'JSON hatalı: ' + error.message;
+        }
+
+        if (this.parsed === null)
+        {
+            return this.kind === 'repeater' ? 'Ayrıntılar bir liste olmalı: [ … ]' : 'Ayrıntılar bir nesne olmalı: { … }';
+        }
+
+        return '';
+    },
+
+    get state()
+    {
+        return this.error || 'Geçerli JSON · ' + Object.keys(this.parsed).length + (this.kind === 'repeater' ? ' alan' : ' anahtar');
+    },
+
+    get typeKey()
+    {
+        if (! this.row)
+        {
+            return '';
+        }
+
+        if (this.kind === 'relation' || this.kind === 'repeater')
+        {
+            return this.kind;
+        }
+
+        return this.types[this.row.querySelector('[data-type]')?.value] || '';
+    },
+
+    get keys()
+    {
+        const parsed = this.parsed;
+
+        return (this.typeKeys[this.typeKey] || []).map(name => (
+        {
+            name,
+            text: this.catalog[name]?.text || '',
+            used: parsed !== null && ! Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, name),
+        }));
+    },
+
+    add(name)
+    {
+        const parsed = this.parsed;
+
+        if (parsed === null || Array.isArray(parsed))
+        {
+            return;
+        }
+
+        this.text = JSON.stringify(Object.assign({}, parsed, { [name]: this.catalog[name]?.sample ?? '' }), null, 2);
+    },
+
+    detailCount(row)
+    {
+        try
+        {
+            const value = JSON.parse(row.querySelector('[data-detail]').value || '{}');
+
+            return value && typeof value === 'object' ? Object.keys(value).length : 0;
+        }
+        catch (error)
+        {
+            return 0;
+        }
+    },
+
+    apply()
+    {
+        if (this.error)
+        {
+            return;
+        }
+
+        const input = this.row.querySelector('[data-detail]');
+
+        input.value = JSON.stringify(this.parsed);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+
+        this.dirty = true;
+
+        this.$dispatch('drawer-close', 'crud-detail');
+    },
+}));
+
 Alpine.data('formDrawer', () => (
 {
     open: false,
@@ -1096,7 +1400,7 @@ Alpine.data('formDrawer', () => (
         }
         catch (error)
         {
-            this.html = '<div class="rounded-alert bg-tint-danger text-danger px-5 py-4 text-sm">İçerik yüklenemedi. Sayfayı yenileyip tekrar deneyin.</div>';
+            this.html = '<div class="form-alert rounded-alert bg-tint-danger text-danger px-5 py-4 text-sm" role="alert"><span>İçerik yüklenemedi. Sayfayı yenileyip tekrar deneyin.</span></div>';
         }
 
         this.loading = false;
@@ -1434,10 +1738,51 @@ window.applyParams = applyParams;
 window.filterContent = filterContent;
 window.clearFilters = clearFilters;
 
+function sortingMessage(root, row)
+{
+    if (! row.dataset.rowLabel)
+    {
+        return null;
+    }
+
+    const position = [...root.querySelectorAll('[data-row]')].indexOf(row) + 1;
+
+    return row.dataset.rowLabel + ' ' + position + '. sıraya taşındı · kaydedildi';
+}
+
 function initSorting(root, url, model)
 {
     root.querySelectorAll('[data-row]').forEach(row =>
     {
+        row.querySelectorAll('[data-move]').forEach(button =>
+        {
+            if (button.dataset.bound)
+            {
+                return;
+            }
+
+            button.dataset.bound = '1';
+
+            button.addEventListener('click', async () =>
+            {
+                const rows   = [...root.querySelectorAll('[data-row]')];
+                const step   = Number(button.dataset.move);
+                const target = rows[rows.indexOf(row) + step];
+
+                if (! target)
+                {
+                    return;
+                }
+
+                target.parentNode.insertBefore(row, step < 0 ? target : target.nextSibling);
+
+                if (url)
+                {
+                    await submitSorting(root, url, model, sortingMessage(root, row));
+                }
+            });
+        });
+
         const handle = row.querySelector('[data-drag]');
 
         if (! handle || handle.dataset.bound)
@@ -1544,7 +1889,7 @@ function initSorting(root, url, model)
                     return;
                 }
 
-                await submitSorting(root, url, model);
+                await submitSorting(root, url, model, sortingMessage(root, row));
             };
 
             window.addEventListener('pointermove', move);
@@ -1559,7 +1904,7 @@ function initSorting(root, url, model)
     });
 }
 
-async function submitSorting(root, url, model)
+async function submitSorting(root, url, model, message = null)
 {
     const order = [...root.querySelectorAll('[data-row]')].map(row => row.dataset.row);
 
@@ -1587,9 +1932,9 @@ async function submitSorting(root, url, model)
             return;
         }
 
-        if (payload.status)
+        if (message || payload.status)
         {
-            Alpine.store('toast').show(payload.status, 'success');
+            Alpine.store('toast').show(message || payload.status, 'success');
         }
 
         await refreshContent();
@@ -1602,13 +1947,111 @@ async function submitSorting(root, url, model)
 
 window.initSorting = initSorting;
 
-function initMenuTree(root, url)
+function initMenuTree(root, url, quiet = false)
 {
     const structure = () => [...root.querySelectorAll(':scope > [data-node]')].map(node => (
     {
         id:       Number(node.dataset.node),
         children: [...node.querySelectorAll(':scope > [data-children] > [data-node]')].map(child => Number(child.dataset.node)),
     }));
+
+    const title = node => node.querySelector(':scope > [data-node-row]').dataset.rowLabel;
+    const place = node => [...node.parentElement.children].indexOf(node) + 1;
+    const group = node => node.parentElement.matches('[data-children]') ? node.parentElement.closest('[data-node]') : null;
+    const box   = node => node.querySelector(':scope > [data-children]');
+
+    const shift = (node, action) =>
+    {
+        const parent = group(node);
+
+        if (action === 'up' && node.previousElementSibling)
+        {
+            node.parentElement.insertBefore(node, node.previousElementSibling);
+
+            return title(node) + ' ' + place(node) + '. sıraya taşındı';
+        }
+
+        if (action === 'down' && node.nextElementSibling)
+        {
+            node.parentElement.insertBefore(node.nextElementSibling, node);
+
+            return title(node) + ' ' + place(node) + '. sıraya taşındı';
+        }
+
+        if (action === 'up' && parent?.previousElementSibling)
+        {
+            const target = parent.previousElementSibling;
+
+            box(target).appendChild(node);
+
+            return title(node) + ' ' + title(target) + ' grubuna taşındı';
+        }
+
+        if (action === 'down' && parent?.nextElementSibling)
+        {
+            const target = parent.nextElementSibling;
+
+            box(target).insertBefore(node, box(target).firstChild);
+
+            return title(node) + ' ' + title(target) + ' grubuna taşındı';
+        }
+
+        if (action === 'out' && parent)
+        {
+            parent.parentElement.insertBefore(node, parent.nextSibling);
+
+            return title(node) + ' gruptan çıkarıldı';
+        }
+
+        if (action === 'in' && ! parent && node.previousElementSibling && ! box(node)?.children.length)
+        {
+            const target = node.previousElementSibling;
+
+            box(target).appendChild(node);
+
+            return title(node) + ' ' + title(target) + ' grubuna alındı';
+        }
+
+        return null;
+    };
+
+    let busy = false;
+
+    root.querySelectorAll('[data-move]').forEach(button =>
+    {
+        if (button.dataset.bound)
+        {
+            return;
+        }
+
+        button.dataset.bound = '1';
+
+        button.addEventListener('click', async () =>
+        {
+            if (busy)
+            {
+                return;
+            }
+
+            const node    = button.closest('[data-node]');
+            const origin  = { parent: node.parentNode, next: node.nextSibling };
+            const message = shift(node, button.dataset.move);
+
+            if (! message)
+            {
+                return;
+            }
+
+            busy = true;
+
+            if (! await submitTree(url, structure(), message + ' · kaydedildi'))
+            {
+                origin.parent.insertBefore(node, origin.next);
+            }
+
+            busy = false;
+        });
+    });
 
     root.querySelectorAll('[data-drag]').forEach(handle =>
     {
@@ -1756,7 +2199,9 @@ function initMenuTree(root, url)
                     return;
                 }
 
-                if (! await submitTree(url, structure()))
+                const message = quiet ? title(node) + ' ' + place(node) + '. sıraya taşındı · kaydedildi' : null;
+
+                if (! await submitTree(url, structure(), message))
                 {
                     origin.parent.insertBefore(node, origin.next);
                 }
@@ -1774,11 +2219,11 @@ function initMenuTree(root, url)
     });
 }
 
-async function submitTree(url, tree)
+async function submitTree(url, tree, message = null)
 {
     try
     {
-        const payload = await postJson(url, { tree });
+        const payload = await postJson(url, message ? { tree, message } : { tree });
 
         if (payload.reload)
         {
@@ -1788,6 +2233,8 @@ async function submitTree(url, tree)
         }
 
         Alpine.store('toast').show(payload.status, 'success');
+
+        await refreshContent();
     }
     catch (error)
     {
@@ -2251,6 +2698,227 @@ function deleteRequest(url, method = 'DELETE')
 
 window.deleteRequest = deleteRequest;
 
+Alpine.data('checkMatrix', () => (
+{
+    version: 0,
+    matrix: null,
+
+    init()
+    {
+        this.matrix = this.$el;
+        this.matrix.addEventListener('change', () => this.version++);
+    },
+
+    cells(column = null, row = null)
+    {
+        this.version;
+
+        return [...this.matrix.querySelectorAll('input[data-matrix-cell]')].filter(input =>
+            (column === null || input.dataset.matrixColumn === String(column)) && (row === null || input.dataset.matrixRow === String(row))
+        );
+    },
+
+    count(column = null, row = null)
+    {
+        return this.cells(column, row).filter(input => input.checked).length;
+    },
+
+    total(column = null, row = null)
+    {
+        return this.cells(column, row).length;
+    },
+
+    full(column = null, row = null)
+    {
+        const total = this.total(column, row);
+
+        return total > 0 && this.count(column, row) === total;
+    },
+
+    partial(row)
+    {
+        const count = this.count(null, row);
+
+        return count > 0 && count < this.total(null, row);
+    },
+
+    set(column, row, state)
+    {
+        this.cells(column, row).forEach(input => input.checked = state);
+        this.matrix.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+
+    toggleColumn(column)
+    {
+        this.set(column, null, ! this.full(column));
+    },
+
+    toggleRow(row, state)
+    {
+        this.set(null, row, state);
+    },
+}));
+
+Alpine.data('bulkSelect', (label = 'kayıt', statusUrl = '') => (
+{
+    label,
+    statusUrl,
+    selected: [],
+    table: null,
+
+    init()
+    {
+        this.table = this.$el;
+    },
+
+    ids()
+    {
+        return [...new Set([...this.table.querySelectorAll('[data-bulk-id]')].map(input => input.dataset.bulkId))];
+    },
+
+    get allSelected()
+    {
+        const ids = this.ids();
+
+        return ids.length > 0 && ids.every(id => this.selected.includes(id));
+    },
+
+    get partial()
+    {
+        return this.selected.length > 0 && ! this.allSelected;
+    },
+
+    toggle(id)
+    {
+        this.selected = this.selected.includes(id)
+            ? this.selected.filter(item => item !== id)
+            : [...this.selected, id];
+    },
+
+    toggleAll()
+    {
+        this.selected = this.allSelected ? [] : this.ids();
+    },
+
+    clear()
+    {
+        this.selected = [];
+    },
+
+    prune()
+    {
+        const ids = this.ids();
+
+        this.selected = this.selected.filter(id => ids.includes(id));
+    },
+
+    rows(field)
+    {
+        return this.selected
+            .map(id => this.table.querySelector('[data-bulk-id="' + CSS.escape(id) + '"]'))
+            .filter(input => input && input.dataset[field]);
+    },
+
+    can(kind)
+    {
+        return this.rows(kind === 'status' ? 'bulkStatus' : 'bulkDelete').length > 0;
+    },
+
+    setStatus(value)
+    {
+        const groups = {};
+
+        this.rows('bulkStatus').forEach(input =>
+        {
+            groups[input.dataset.bulkStatus] = [...(groups[input.dataset.bulkStatus] || []), input.dataset.bulkId];
+        });
+
+        const requests = Object.entries(groups).map(([model, ids]) => ({ url: this.statusUrl, fields: { model, value, ids } }));
+
+        return this.run(requests, (done, status) => status || (value ? 'Kayıtlar aktif edildi.' : 'Kayıtlar pasife alındı.'));
+    },
+
+    remove()
+    {
+        const targets = this.rows('bulkDelete');
+
+        Alpine.store('dialog').ask(
+        {
+            title:        'Seçilen ' + targets.length + ' kaydı silmek istediğinize emin misiniz?',
+            message:      'Bu işlem geri alınamaz.',
+            verify:       'SİL',
+            confirmLabel: 'Kalıcı olarak sil',
+            action:       () => this.run(targets.map(input => ({ url: input.dataset.bulkDelete, fields: { _method: 'DELETE' } })), done => done + ' ' + this.label + ' silindi.'),
+        });
+    },
+
+    async run(requests, summary)
+    {
+        const token    = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+        const failures = [];
+
+        let done   = 0;
+        let status = null;
+
+        for (const request of requests)
+        {
+            const body = new FormData();
+
+            body.append('_token', token);
+
+            Object.entries(request.fields).forEach(([field, value]) =>
+            {
+                Array.isArray(value)
+                    ? value.forEach(item => body.append(field + '[]', item))
+                    : body.append(field, value);
+            });
+
+            try
+            {
+                const response = await fetch(request.url,
+                {
+                    method: 'POST',
+                    headers:
+                    {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json',
+                    },
+                    body,
+                });
+
+                const payload = await response.json().catch(() => ({}));
+
+                if (! response.ok || payload.error)
+                {
+                    failures.push(payload.error || payload.message || 'Sunucu ' + response.status + ' hatası döndürdü.');
+
+                    continue;
+                }
+
+                done++;
+                status = payload.status || status;
+            }
+            catch (error)
+            {
+                failures.push('Sunucuya ulaşılamadı, lütfen tekrar deneyin.');
+            }
+        }
+
+        this.clear();
+
+        if (failures.length)
+        {
+            Alpine.store('dialog').notify('İşlem tamamlanamadı', (done ? summary(done, status) + ' ' : '') + failures.length + ' işlem tamamlanamadı: ' + failures[0], 'danger');
+        }
+        else
+        {
+            Alpine.store('dialog').notify(summary(done, status));
+        }
+
+        await refreshContent();
+    },
+}));
+
 function slugify(text)
 {
     return fold(String(text ?? ''))
@@ -2350,6 +3018,13 @@ function preloadLoader(source)
     }
 
     preloadedLoaders.set(source, source);
+
+    if (new URL(source, location.href).origin !== location.origin)
+    {
+        new Image().src = source;
+
+        return;
+    }
 
     fetch(source)
         .then(response => response.ok ? response.blob() : null)

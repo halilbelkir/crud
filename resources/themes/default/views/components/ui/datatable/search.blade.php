@@ -17,7 +17,7 @@
         <input type="hidden" name="{{ $key }}" value="{{ $value }}">
     @endforeach
 
-    <label @class([
+    <label data-search @class([
         'h-ctl rounded-[20px] border border-line-2 flex items-center gap-2.5 focus-within:border-line-3',
         'px-3.5' => $compact,
         'w-full px-4' => ! $compact,

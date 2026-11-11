@@ -28,8 +28,12 @@ class ThemeManager
     public static function asset(string $file): string
     {
         $theme = is_file(self::publicPath(self::active()) . '/' . $file) ? self::active() : self::DEFAULT_THEME;
-        $path  = 'crud/themes/' . $theme . '/' . $file;
 
+        return self::versioned('crud/themes/' . $theme . '/' . $file);
+    }
+
+    public static function versioned(string $path): string
+    {
         return asset($path) . (is_file(public_path($path)) ? '?v=' . filemtime(public_path($path)) : '');
     }
 
@@ -54,7 +58,34 @@ class ThemeManager
 
         sort($files, SORT_NATURAL);
 
-        return array_map(fn ($file) => asset('crud/themes/' . $theme . '/previews/' . $file), $files);
+        return array_map(fn ($file) => self::versioned('crud/themes/' . $theme . '/previews/' . $file), $files);
+    }
+
+    public static function manifest(string $theme): array
+    {
+        $file = self::path($theme) . '/theme.json';
+
+        return File::exists($file) ? (json_decode(File::get($file), true) ?: []) : [];
+    }
+
+    public static function settingFields(?string $theme = null): array
+    {
+        $theme = $theme !== null && array_key_exists($theme, self::ready()) ? $theme : self::active();
+
+        return self::manifest($theme)['settings'] ?? [];
+    }
+
+    public static function labels(): array
+    {
+        return (self::manifest(self::active())['labels'] ?? []) + (self::manifest(self::DEFAULT_THEME)['labels'] ?? []);
+    }
+
+    public static function defaults(): array
+    {
+        $theme    = self::active();
+        $manifest = self::manifest($theme);
+
+        return array_map(fn ($file) => 'crud/themes/' . $theme . '/' . $file, $manifest['defaults'] ?? []) + ($manifest['texts'] ?? []);
     }
 
     public static function all(): array
@@ -63,14 +94,14 @@ class ThemeManager
 
         foreach (File::directories(self::path()) as $directory)
         {
-            $name     = basename($directory);
-            $manifest = $directory . '/theme.json';
-            $config   = File::exists($manifest) ? json_decode(File::get($manifest), true) : [];
+            $name   = basename($directory);
+            $config = self::manifest($name);
 
             $themes[$name] =
                 [
                     'name'  => $name,
                     'title' => $config['title'] ?? $name,
+                    'hint'  => $config['hint'] ?? null,
                     'ready' => (bool) ($config['ready'] ?? false),
                 ];
         }

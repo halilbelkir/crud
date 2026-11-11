@@ -65,6 +65,7 @@ class Brand
                     [
                         'horizontal'       => $logo,
                         'horizontal_light' => $logo,
+                        'reverse'          => static::asset(settings('logo_reverse')) ?? $logo,
                         'mark'             => $icon,
                         'favicon'          => $icon,
                         'icon'             => $icon,
@@ -93,7 +94,7 @@ class Brand
                 'auth'        =>
                     [
                         'image'    => static::asset(settings('bg_image')),
-                        'headline' => e(settings('title')),
+                        'headline' => nl2br(e(settings('login_title') ?: settings('title'))),
                         'website'  => null,
                         'phone'    => null,
                     ],
