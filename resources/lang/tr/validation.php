@@ -2,29 +2,18 @@
 
 return [
 
-    /*
-    |--------------------------------------------------------------------------
-    | Validation Language Lines
-    |--------------------------------------------------------------------------
-    |
-    | The following language lines contain the default error messages used by
-    | the validator class. Some of these rules have multiple versions such
-    | as the size rules. Feel free to tweak each of these messages.
-    |
-    */
-
     'credit_card'          => ':attribute geçersiz.',
     'tckimlik'             => ':attribute geçerli bir TC NO olmalıdır.',
     'birth_date_control'   => 'Doğum Tarihi alanı geçerli bir tarih olmalıdır.',
     'accepted'             => ':attribute kabul edilmelidir.',
     'active_url'           => ':attribute geçerli bir URL olmalıdır.',
-    'after'                => ':attribute şundan daha eski bir tarih olmalıdır :date.',
+    'after'                => ':attribute :date tarihinden sonra olmalıdır.',
     'after_or_equal'       => ':attribute tarihi :date tarihinden sonra veya tarihine eşit olmalıdır.',
     'alpha'                => ':attribute sadece harflerden oluşmalıdır.',
     'alpha_dash'           => ':attribute sadece harfler, rakamlar ve tirelerden oluşmalıdır.',
     'alpha_num'            => ':attribute sadece harfler ve rakamlar içermelidir.',
     'array'                => ':attribute dizi olmalıdır.',
-    'before'               => ':attribute şundan daha önceki bir tarih olmalıdır :date.',
+    'before'               => ':attribute :date tarihinden önce olmalıdır.',
     'before_or_equal'      => ':attribute tarihi :date tarihinden önce veya tarihine eşit olmalıdır.',
     'between'              => [
         'numeric' => ':attribute :min - :max arasında olmalıdır.',
@@ -54,17 +43,17 @@ return [
     'ipv6'                 => ':attribute geçerli bir IPv6 adresi olmalıdır.',
     'json'                 => ':attribute geçerli bir JSON değişkeni olmalıdır.',
     'max'                  => [
-        'numeric' => ':attribute değeri :max değerinden küçük olmalıdır.',
-        'file'    => ':attribute değeri :max kilobayt değerinden küçük olmalıdır.',
-        'string'  => ':attribute değeri :max karakter değerinden küçük olmalıdır.',
-        'array'   => ':attribute değeri :max adedinden az nesneye sahip olmalıdır.',
+        'numeric' => ':attribute en fazla :max olmalıdır.',
+        'file'    => ':attribute en fazla :max kilobayt olmalıdır.',
+        'string'  => ':attribute en fazla :max karakter olmalıdır.',
+        'array'   => ':attribute en fazla :max nesneye sahip olmalıdır.',
     ],
     'mimes'                => ':attribute dosya biçimi :values olmalıdır.',
     'mimetypes'            => ':attribute dosya biçimi :values olmalıdır.',
     'min'                  => [
-        'numeric' => ':attribute değeri :min değerinden büyük olmalıdır.',
-        'file'    => ':attribute değeri :min kilobayt değerinden büyük olmalıdır.',
-        'string'  => ':attribute değeri :min karakter değerinden büyük olmalıdır.',
+        'numeric' => ':attribute en az :min olmalıdır.',
+        'file'    => ':attribute en az :min kilobayt olmalıdır.',
+        'string'  => ':attribute en az :min karakter olmalıdır.',
         'array'   => ':attribute en az :min nesneye sahip olmalıdır.',
     ],
     'not_in'               => 'Seçili :attribute geçersiz.',
@@ -92,37 +81,13 @@ return [
     'url'                  => ':attribute biçimi geçersiz.',
     'captcha'              => ':attribute biçimi geçersiz.',
 
-    /*
-    |--------------------------------------------------------------------------
-    | Custom Validation Language Lines
-    |--------------------------------------------------------------------------
-    |
-    | Here you may specify custom validation messages for attributes using the
-    | convention "attribute.rule" to name the lines. This makes it quick to
-    | specify a specific custom language line for a given attribute rule.
-    |
-    */
-
     'custom'               => [
         'attribute-name' => [
             'rule-name' => 'custom-message',
         ],
     ],
 
-    /*
-    |--------------------------------------------------------------------------
-    | Custom Validation Attributes
-    |--------------------------------------------------------------------------
-    |
-    | The following language lines are used to swap attribute place-holders
-    | with something more reader friendly such as E-Mail Address instead
-    | of "email". This simply helps us make messages a little cleaner.
-    |
-    */
-
-    'attributes'           => [
-        //
-    ],
+    'attributes'           => [],
 
 
     'cinsiyet' => 'Lütfen doldurunuz',

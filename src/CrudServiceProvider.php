@@ -121,6 +121,13 @@ class CrudServiceProvider extends ServiceProvider
 
             $this->select("{$table}.*");
 
+            $translated = match (true)
+            {
+                \crudPackage\Support\ColumnType::integer($table, $column) => 'CAST(dt_order.value AS SIGNED)',
+                \crudPackage\Support\ColumnType::decimal($table, $column) => 'CAST(dt_order.value AS DECIMAL(65, 10))',
+                default                                                   => 'dt_order.value',
+            };
+
             return $this->leftJoin('data_translates as dt_order', function ($join) use (
                 $table, $model, $column, $locale
             ) {
@@ -129,7 +136,7 @@ class CrudServiceProvider extends ServiceProvider
                     ->where('dt_order.column_name', $column)
                     ->where('dt_order.locale', $locale);
             })
-                ->orderByRaw("COALESCE(dt_order.value, {$table}.{$column}) {$direction}");
+                ->orderByRaw("COALESCE({$translated}, {$table}.{$column}) {$direction}");
         });
 
         Builder::macro('deleteTranslation', function ()

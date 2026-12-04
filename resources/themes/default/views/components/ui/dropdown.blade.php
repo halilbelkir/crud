@@ -20,7 +20,7 @@
         :class="up ? 'bottom-[48px]' : 'top-[48px]'"
         data-dropdown-panel
         @class([
-            'absolute z-30 bg-card border border-line-2 rounded-menu shadow-menu p-2 flex flex-col gap-0.5 text-left',
+            'absolute z-30 min-w-max bg-card border border-line-2 rounded-menu shadow-menu p-2 flex flex-col gap-0.5 text-left',
             $width,
             'right-0' => $align === 'right',
             'left-0' => $align === 'left',

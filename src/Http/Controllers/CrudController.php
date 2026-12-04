@@ -240,7 +240,7 @@ class CrudController extends Controller
             'slug'                   => 'required|string|unique:cruds,slug' . ($crud ? ',' . $crud->id : ''),
             'display_single'         => 'required',
             'display_plural'         => 'required',
-            'icon'                   => ['nullable', Rule::in(MenuSupport::icons())],
+            'icon'                   => ['nullable', Rule::in(array_merge(MenuSupport::icons(), array_filter([$crud?->icon])))],
             'other_route'            => 'nullable|json',
             'columns'                => 'required|array|min:1',
             'columns.*.column_name'  => 'required',
@@ -289,9 +289,23 @@ class CrudController extends Controller
 
     protected function fill(Crud $data, Request $request): Crud
     {
-        $area1 = $request->filled('order_column_name')
-            ? json_encode(['order_column_name' => $request->get('order_column_name'), 'order_direction' => $request->get('order_direction') ?: 'asc'])
+        $current   = json_decode((string) $data->area_1, true) ?? [];
+        $column    = $request->get('order_column_name');
+        $direction = $request->get('order_direction') ?: 'asc';
+        $unchanged = filled($column)
+            ? ($current['order_column_name'] ?? null) === $column && (($current['order_direction'] ?? null) ?: 'asc') === $direction
+            : blank($current['order_column_name'] ?? null);
+
+        $area1 = filled($column)
+            ? json_encode(['order_column_name' => $column, 'order_direction' => $direction])
             : null;
+
+        $icon = $request->get('icon');
+
+        if (blank($icon) && filled($data->icon) && MenuSupport::resolveIcon($data->icon) === null)
+        {
+            $icon = $data->icon;
+        }
 
         $data->title          = $request->get('title');
         $data->slug           = $request->get('slug');
@@ -299,12 +313,12 @@ class CrudController extends Controller
         $data->display_plural = $request->get('display_plural');
         $data->model          = $request->get('model');
         $data->content        = $request->get('content');
-        $data->icon           = $request->get('icon');
+        $data->icon           = $icon;
         $data->other_route    = $request->get('other_route');
         $data->table_name     = $request->get('table_name');
         $data->only_edit      = $request->boolean('only_edit') ? 1 : 0;
         $data->translatable   = $request->boolean('translatable') ? 1 : 0;
-        $data->area_1         = $area1;
+        $data->area_1         = $data->exists && $unchanged ? $data->area_1 : $area1;
         $data->save();
 
         return $data;
@@ -378,7 +392,8 @@ class CrudController extends Controller
         $crudItem->order        = $order;
         $crudItem->title        = filled($item['title'] ?? null) ? $item['title'] : $item['column_name'];
         $crudItem->column_name  = $item['column_name'];
-        $crudItem->detail       = filled($item['detail'] ?? null) ? $item['detail'] : '{}';
+        $detail                 = filled($item['detail'] ?? null) ? $item['detail'] : '{}';
+        $crudItem->detail       = $crudItem->exists && $this->sameJson($crudItem->detail, $detail) ? $crudItem->detail : $detail;
         $crudItem->form_type_id = $item['form_type_id'];
         $crudItem->required     = isset($item['required']) ? 1 : 0;
         $crudItem->browse       = isset($item['browse']) ? 1 : 0;
@@ -389,6 +404,29 @@ class CrudController extends Controller
         $crudItem->save();
 
         return $crudItem;
+    }
+
+    protected function sameJson(?string $stored, ?string $submitted): bool
+    {
+        $sort = function ($value) use (&$sort)
+        {
+            if (! is_array($value))
+            {
+                return $value;
+            }
+
+            if (! array_is_list($value))
+            {
+                ksort($value);
+            }
+
+            return array_map($sort, $value);
+        };
+
+        $before = json_decode((string) $stored, true);
+        $after  = json_decode((string) $submitted, true);
+
+        return json_last_error() === JSON_ERROR_NONE && $before !== null && $sort($before) === $sort($after);
     }
 
     public function show(Crud $crud): View
@@ -481,9 +519,9 @@ class CrudController extends Controller
 
             if ($menuItem)
             {
-                $menuItem->title         = $data->title;
+                $menuItem->title         = $data->wasChanged('title') ? $data->title : $menuItem->title;
                 $menuItem->route         = $route;
-                $menuItem->icon          = $data->icon;
+                $menuItem->icon          = $data->wasChanged('icon') ? $data->icon : $menuItem->icon;
                 $menuItem->dynamic_route = isset($data->only_edit) ? 1 : $menuItem->dynamic_route;
                 $menuItem->save();
             }

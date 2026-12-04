@@ -28,7 +28,9 @@
         $stored = $value->translated($name);
     }
 
-    if (in_array($formType->key, ['date', 'datetime'], true) && ! isset($value) && empty($current))
+    $today = array_key_exists('today', $details) ? filter_var($details['today'], FILTER_VALIDATE_BOOLEAN) : $column->required == 1;
+
+    if (in_array($formType->key, ['date', 'datetime'], true) && $today && ! isset($value) && empty($current))
     {
         $current = $formType->key === 'date' ? now()->format('Y-m-d') : now()->format('Y-m-d\TH:i');
     }
@@ -49,6 +51,9 @@
         ? 'const target = $el.form?.querySelector(' . \Illuminate\Support\Js::from('[name="' . $slugTarget . '"]') . '); if (target) target.value = window.slugify($el.value)'
         : null;
     $maxLength = $details['maxlength'] ?? null;
+    $step      = $inputType === 'number'
+        ? ($details['step'] ?? (isset($column->repeater_name) || ! \crudPackage\Support\ColumnType::integer($crud->table_name ?? null, $name) ? 'any' : null))
+        : null;
 
     $files   = [];
     $gallery = $upload && $multiple && isset($value) && isset($originalValue);
@@ -171,6 +176,7 @@
             :placeholder="$column->title"
             :required="$required"
             :maxlength="$maxLength"
+            :step="$step"
             :size="$size ?? 'md'"
             x-data
             x-on:input="{{ $slugInput }}"
@@ -183,6 +189,7 @@
             :placeholder="$column->title"
             :required="$required"
             :maxlength="$maxLength"
+            :step="$step"
             :size="$size ?? 'md'"
         />
     @endif

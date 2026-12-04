@@ -125,7 +125,7 @@ class MenuItemController extends Controller
             ->all();
 
         $crudId = $item->exists && $item->dynamic_route == 1 ? Crud::where('slug', Str::before((string) $item->route, '.'))->value('id') : null;
-        $crudId = isset($cruds[$crudId]) ? $crudId : null;
+        $crudId = $crudId !== null && isset($cruds[$crudId]) ? $crudId : null;
 
         return view($request->ajax() ? 'crudPackage::menus.items.form' : 'crudPackage::menus.items.edit', compact('menu', 'item', 'cruds', 'crudId', 'icons', 'parents'));
     }

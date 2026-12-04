@@ -10,7 +10,9 @@ use crudPackage\Library\Relationships\CrudRelationships;
 use crudPackage\Models\DataTranslate;
 use crudPackage\Models\FormType;
 use crudPackage\Support\Actions;
+use crudPackage\Support\ColumnType;
 use crudPackage\Support\FieldValue;
+use crudPackage\Support\NotNullViolation;
 use crudPackage\Support\Permissions;
 use crudPackage\Support\Search;
 use crudPackage\Support\Sortable;
@@ -23,6 +25,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Database\QueryException;
 
 class ModuleController extends Controller
 {
@@ -241,6 +244,18 @@ class ModuleController extends Controller
             && Permissions::allows($this->crud->slug . '.edit');
     }
 
+    protected function typeRule($column): ?string
+    {
+        $details = json_decode($column->detail ?? '{}', true) ?? [];
+
+        if ($column->repeater != 0 || $column->relationship != 0 || ! empty($details['multiple']) || ! in_array((int) $column->form_type_id, [7, 11, 13], true))
+        {
+            return null;
+        }
+
+        return ColumnType::rule($this->crud->table_name, $column->column_name);
+    }
+
     protected function inlineField($record, $column, $locale = null): string
     {
         $crud        = $this->crud;
@@ -276,6 +291,11 @@ class ModuleController extends Controller
             $rules[] = 'in:' . implode(',', array_keys($details['items']));
         }
 
+        if ($typeRule = $this->typeRule($column))
+        {
+            $rules[] = $typeRule;
+        }
+
         $request->validate(
             [
                 'value' => $rules,
@@ -307,7 +327,24 @@ class ModuleController extends Controller
         else
         {
             $record->{$column->column_name} = $value;
-            $record->save();
+
+            try
+            {
+                $record->save();
+            }
+            catch (QueryException $exception)
+            {
+                if (! $notNull = NotNullViolation::column($exception))
+                {
+                    throw $exception;
+                }
+
+                throw ValidationException::withMessages(
+                    [
+                        'value' => NotNullViolation::message($crud, $notNull),
+                    ]
+                );
+            }
         }
 
         return response()->json(
@@ -315,6 +352,19 @@ class ModuleController extends Controller
                 'status' => $column->title . ' güncellendi.',
             ]
         );
+    }
+
+    protected function notNullResponse(\Throwable $exception)
+    {
+        if (! $column = NotNullViolation::column($exception))
+        {
+            return null;
+        }
+
+        $message = NotNullViolation::message($this->crud, $column);
+        $field   = count($this->languages) > 0 ? $this->languages[0]->code . '.' . $column : $column;
+
+        return back()->withInput()->withErrors([$field => $message])->with('error', $message);
     }
 
     protected function firstImage($value): ?string
@@ -742,6 +792,11 @@ class ModuleController extends Controller
 
                     return 'unique:' . $parts[0] . ',' . ($parts[1] ?? $columnName) . ($status == 1 ? ',' . $data->id : '');
                 }, $rules[$columnName]);
+            }
+
+            if ($typeRule = $this->typeRule($column))
+            {
+                $rules[$columnName] = array_merge($rules[$columnName] ?? ['nullable'], [$typeRule]);
             }
 
             if ($column->form_type_id == 1 && $column->required == 1)
@@ -1269,6 +1324,11 @@ class ModuleController extends Controller
         }
         catch (\Exception $e)
         {
+            if ($response = $this->notNullResponse($e))
+            {
+                return $response;
+            }
+
             \Illuminate\Support\Facades\Log::error('ModuleController@store: ' . $e->getMessage(), [
                 'file'  => $e->getFile(),
                 'line'  => $e->getLine(),
@@ -1350,6 +1410,11 @@ class ModuleController extends Controller
         }
         catch (\Exception $e)
         {
+            if ($response = $this->notNullResponse($e))
+            {
+                return $response;
+            }
+
             \Illuminate\Support\Facades\Log::error('ModuleController@update: ' . $e->getMessage(), [
                 'file'  => $e->getFile(),
                 'line'  => $e->getLine(),
@@ -1368,7 +1433,7 @@ class ModuleController extends Controller
             ->findOrFail($id);
 
         $sections = [];
-        $locales  = count($this->languages) > 0 ? collect($this->languages)->pluck('title', 'code')->all() : [null => null];
+        $locales  = count($this->languages) > 0 ? collect($this->languages)->pluck('title', 'code')->all() : ['' => null];
 
         foreach ($locales as $code => $title)
         {
