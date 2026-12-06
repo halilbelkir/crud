@@ -45,9 +45,15 @@
 
     $handleColumn = $sortAlias ? collect($columns)->first(fn ($column) => $column['handle'] ?? false) : null;
     $columns      = $handleColumn ? array_values(array_filter($columns, fn ($column) => ! ($column['handle'] ?? false))) : $columns;
+    $tableColumns = $columns;
 
-    $gridCols = collect($columns)
-        ->map(function ($column)
+    if ($sortAlias)
+    {
+        array_splice($tableColumns, ($columns[0]['type'] ?? null) === 'check' ? 1 : 0, 0, [['type' => 'drag']]);
+    }
+
+    $gridCols = collect($tableColumns)
+        ->map(function ($column) use ($handleColumn)
         {
             if (($column['type'] ?? null) === 'actions')
             {
@@ -62,14 +68,13 @@
             return match ($column['type'] ?? 'text')
             {
                 'check'   => 'var(--check-column, 44px)',
+                'drag'    => $handleColumn ? '88px' : '44px',
                 'expand'  => '44px',
                 'actions' => '60px',
                 default   => '1fr',
             };
         })
         ->implode(' ');
-
-    $gridCols = $sortAlias ? ($handleColumn ? '88px ' : '44px ') . $gridCols : $gridCols;
 
     $resolve = static function ($column, $key, $row, $default = null)
     {
@@ -214,11 +219,13 @@
                 ])
                 style="grid-template-columns: {{ $gridCols }}"
             >
-                @if ($sortAlias)
-                    <span data-drag-head>{{ $handleColumn['label'] ?? '' }}</span>
-                @endif
+                @foreach ($tableColumns as $column)
+                    @if (($column['type'] ?? null) === 'drag')
+                        <span data-drag-head>{{ $handleColumn['label'] ?? '' }}</span>
 
-                @foreach ($columns as $column)
+                        @continue
+                    @endif
+
                     @if (($column['type'] ?? null) === 'check')
                         <x-crudPackage::ui.datatable.select-all />
 
@@ -279,17 +286,19 @@
                             ])
                             style="grid-template-columns: {{ $gridCols }}"
                         >
-                            @if ($sortAlias)
-                                <span data-drag class="flex items-center gap-1.5 text-disabled cursor-grab active:cursor-grabbing touch-none">
-                                    <x-crudPackage::ui.icon name="grip" :size="18" />
+                            @foreach ($tableColumns as $column)
+                                @if (($column['type'] ?? null) === 'drag')
+                                    <span data-drag class="flex items-center gap-1.5 text-disabled cursor-grab active:cursor-grabbing touch-none">
+                                        <x-crudPackage::ui.icon name="grip" :size="18" />
 
-                                    @if ($handleColumn)
-                                        <span data-drag-number class="font-label text-[13px] font-semibold text-body">{{ $resolve($handleColumn, 'value', $row) }}</span>
-                                    @endif
-                                </span>
-                            @endif
+                                        @if ($handleColumn)
+                                            <span data-drag-number class="font-label text-[13px] font-semibold text-body">{{ $resolve($handleColumn, 'value', $row) }}</span>
+                                        @endif
+                                    </span>
 
-                            @foreach ($columns as $column)
+                                    @continue
+                                @endif
+
                                 <x-crudPackage::ui.datatable.cell
                                     :column="$column"
                                     :row="$row"
@@ -342,6 +351,10 @@
                     ])
                 >
                     <div data-mobile-head class="flex items-center gap-[11px]">
+                        @if ($checkColumn)
+                            <x-crudPackage::ui.datatable.cell :column="$checkColumn" :row="$row" :row-title="$rowTitle($row)" :bulk="$bulkFor($row)" />
+                        @endif
+
                         @if ($sortAlias)
                             <span data-drag class="flex items-center gap-1.5 shrink-0 text-disabled cursor-grab active:cursor-grabbing touch-none">
                                 <x-crudPackage::ui.icon name="grip" :size="18" />
@@ -350,10 +363,6 @@
                                     <span data-drag-number class="font-label text-[13px] font-semibold text-body">{{ $resolve($handleColumn, 'value', $row) }}</span>
                                 @endif
                             </span>
-                        @endif
-
-                        @if ($checkColumn)
-                            <x-crudPackage::ui.datatable.cell :column="$checkColumn" :row="$row" :row-title="$rowTitle($row)" :bulk="$bulkFor($row)" />
                         @endif
 
                         @if ($leadColumn)

@@ -1658,13 +1658,13 @@ html.theme-zaurac body
     display: contents;
 }
 
-.theme-zaurac [data-mobile-head] > [data-drag]
+.theme-zaurac [data-mobile-head] > [data-cell="check"]
 {
     grid-area: 1 / 1;
     margin-right: 12px;
 }
 
-.theme-zaurac [data-mobile-head] > [data-cell="check"]
+.theme-zaurac [data-mobile-head] > [data-drag]
 {
     grid-area: 1 / 2;
     margin-right: 12px;
