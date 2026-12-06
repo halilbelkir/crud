@@ -7,6 +7,7 @@ use crudPackage\Library\Translation\ModelTranslate;
 use crudPackage\Models\DataTranslate;
 use crudPackage\Services\ForeignKeyInspectorService;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Translation\FileLoader;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Database\Eloquent\Model;
@@ -92,6 +93,11 @@ class CrudServiceProvider extends ServiceProvider
                 __DIR__.'/../routes/web.php' => base_path('routes/web.php'),
                 __DIR__.'/../resources/lang' => base_path('resources/lang'),
             ], 'all');
+
+            $this->publishes(
+                [
+                    __DIR__.'/../resources/lang' => $this->app['path.lang'],
+                ], 'crud-lang');
         }
 
         Crud::with('getRelationships')->get()->each(function ($crud)
@@ -306,6 +312,36 @@ class CrudServiceProvider extends ServiceProvider
     public function register()
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/panel.php', 'crudPanel');
+        $this->registerFallbackTranslations();
+    }
+
+    protected function registerFallbackTranslations(): void
+    {
+        $this->app->extend('translation.loader', function ($loader, $app)
+        {
+            if (! $loader instanceof FileLoader)
+            {
+                return $loader;
+            }
+
+            $projectPath = $app['path.lang'];
+            $paths       = array_values(array_diff($loader->paths(), [$projectPath]));
+            $paths[]     = __DIR__ . '/../resources/lang';
+            $paths[]     = $projectPath;
+            $fallback    = new FileLoader($app['files'], $paths);
+
+            foreach ($loader->jsonPaths() as $jsonPath)
+            {
+                $fallback->addJsonPath($jsonPath);
+            }
+
+            foreach ($loader->namespaces() as $namespace => $hint)
+            {
+                $fallback->addNamespace($namespace, $hint);
+            }
+
+            return $fallback;
+        });
     }
 
     protected function loadHelpers()
