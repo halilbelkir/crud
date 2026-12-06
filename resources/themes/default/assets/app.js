@@ -2826,16 +2826,24 @@ Alpine.data('bulkSelect', (label = 'kayıt', statusUrl = '') => (
 
     setStatus(value)
     {
-        const groups = {};
+        const groups  = {};
+        const targets = this.rows('bulkStatus');
 
-        this.rows('bulkStatus').forEach(input =>
+        targets.forEach(input =>
         {
             groups[input.dataset.bulkStatus] = [...(groups[input.dataset.bulkStatus] || []), input.dataset.bulkId];
         });
 
         const requests = Object.entries(groups).map(([model, ids]) => ({ url: this.statusUrl, fields: { model, value, ids } }));
 
-        return this.run(requests, (done, status) => status || (value ? 'Kayıtlar aktif edildi.' : 'Kayıtlar pasife alındı.'));
+        Alpine.store('dialog').ask(
+        {
+            title:        'Seçilen ' + targets.length + ' kaydı ' + (value ? 'aktif etmek' : 'pasife almak') + ' istediğinize emin misiniz?',
+            message:      value ? 'Kayıtlar yeniden aktif duruma geçecek.' : 'Pasif kayıtlar listelerde görünmeye devam eder.',
+            tone:         'warning',
+            confirmLabel: value ? 'Evet, aktif et' : 'Evet, pasife al',
+            action:       () => this.run(requests, (done, status) => status || (value ? 'Kayıtlar aktif edildi.' : 'Kayıtlar pasife alındı.')),
+        });
     },
 
     remove()
