@@ -1,4 +1,4 @@
-<div x-data="mediaPreview" @media-preview.window="show($event.detail)">
+<div x-data="mediaPreview" @media-preview.window="show($event.detail)" @modal-closed.window="$event.detail === 'media-preview' && resetZoom()">
     <x-crudPackage::ui.modal name="media-preview" max-width="max-w-[1100px]" screen>
         <x-slot:header>
             <div class="min-w-0 flex-1">
@@ -9,12 +9,45 @@
 
         <div
             data-media-preview
+            x-ref="stage"
             @keydown.left.window="$el.offsetParent && move(-1)"
             @keydown.right.window="$el.offsetParent && move(1)"
+            @wheel="wheel($event)"
             class="relative flex-1 min-h-0 rounded-[20px] border border-line-soft bg-subtle flex items-center justify-center overflow-hidden"
         >
             <template x-if="current?.kind === 'image'">
-                <img :src="current.url" :alt="current.name" class="max-w-full max-h-full object-contain">
+                <img
+                    x-ref="image"
+                    :src="current.url"
+                    :alt="current.name"
+                    :style="imageStyle"
+                    :class="dragging ? 'cursor-grabbing' : (scale > minScale ? 'cursor-grab transition-transform duration-150' : 'cursor-zoom-in transition-transform duration-150')"
+                    draggable="false"
+                    data-media-image
+                    @pointerdown="press($event)"
+                    @pointermove="drag($event)"
+                    @pointerup="release($event)"
+                    @pointercancel="release($event)"
+                    class="max-w-full max-h-full object-contain origin-center select-none touch-none will-change-transform"
+                >
+            </template>
+
+            <template x-if="current?.kind === 'image'">
+                <div data-media-zoom class="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-0.5 rounded-full bg-card border border-line shadow-menu p-1">
+                    <button type="button" data-zoom="out" @click="step(-1)" :disabled="scale <= minScale" aria-label="Uzaklaştır" class="w-9 h-9 rounded-full flex items-center justify-center text-muted hover:text-ink disabled:opacity-40 disabled:pointer-events-none">
+                        <x-crudPackage::ui.icon name="minus" :size="18" />
+                    </button>
+
+                    <span data-zoom-level class="min-w-[56px] text-center text-sm font-semibold tabular-nums" x-text="zoomLabel"></span>
+
+                    <button type="button" data-zoom="in" @click="step(1)" :disabled="scale >= maxScale" aria-label="Yakınlaştır" class="w-9 h-9 rounded-full flex items-center justify-center text-muted hover:text-ink disabled:opacity-40 disabled:pointer-events-none">
+                        <x-crudPackage::ui.icon name="plus" :size="18" />
+                    </button>
+
+                    <button type="button" data-zoom="reset" @click="resetZoom()" :disabled="scale === minScale" aria-label="Sıfırla" class="w-9 h-9 rounded-full flex items-center justify-center text-muted hover:text-ink disabled:opacity-40 disabled:pointer-events-none">
+                        <x-crudPackage::ui.icon name="reset" :size="17" />
+                    </button>
+                </div>
             </template>
 
             <template x-if="current?.kind === 'pdf'">

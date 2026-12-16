@@ -19,6 +19,8 @@
         'chevron-left'  => '<path d="M14 7l-4.3 4.3a1 1 0 0 0 0 1.4L14 17"/>',
         'chevron-right' => '<path d="M10 7l4.3 4.3a1 1 0 0 1 0 1.4L10 17"/>',
         'plus'          => '<path d="M12 6v12M6 12h12"/>',
+        'minus'         => '<path d="M6 12h12"/>',
+        'reset'         => '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>',
         'logout'        => '<path d="M15 5.5H9a3 3 0 0 0-3 3v7a3 3 0 0 0 3 3h6"/><path d="M13 12h7.5"/><path d="M17.6 8.9l2.6 2.6a.7.7 0 0 1 0 1l-2.6 2.6"/>',
         'export'        => '<path d="M12 4v11.4"/><path d="M7.6 11.4l3.7 3.7a1 1 0 0 0 1.4 0l3.7-3.7"/><path d="M5 20h14"/>',
         'upload'        => '<path d="M12 16V4.6"/><path d="M7.6 8.6l3.7-3.7a1 1 0 0 1 1.4 0l3.7 3.7"/><path d="M5 20h14"/>',

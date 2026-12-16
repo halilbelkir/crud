@@ -1134,10 +1134,34 @@ Alpine.data('mediaPreview', () => (
 {
     items: [],
     index: 0,
+    scale: 1,
+    minScale: 1,
+    maxScale: 5,
+    offsetX: 0,
+    offsetY: 0,
+    dragging: false,
+    pointers: {},
+    gesture: null,
+    lastTap: null,
 
     get current()
     {
         return this.items[this.index] || null;
+    },
+
+    get zoomable()
+    {
+        return this.current?.kind === 'image';
+    },
+
+    get zoomLabel()
+    {
+        return '%' + Math.round(this.scale * 100);
+    },
+
+    get imageStyle()
+    {
+        return `transform: translate(${this.offsetX}px, ${this.offsetY}px) scale(${this.scale})`;
     },
 
     show(trigger)
@@ -1148,6 +1172,7 @@ Alpine.data('mediaPreview', () => (
         this.items = cards.map(card => JSON.parse(card.dataset.mediaFile));
         this.index = Math.max(0, cards.indexOf(trigger.closest('[data-media-file]')));
 
+        this.resetZoom();
         this.$dispatch('modal-open', 'media-preview');
     },
 
@@ -1158,7 +1183,211 @@ Alpine.data('mediaPreview', () => (
             return;
         }
 
+        this.resetZoom();
+
         this.index = (this.index + step + this.items.length) % this.items.length;
+    },
+
+    resetZoom()
+    {
+        this.scale    = this.minScale;
+        this.offsetX  = 0;
+        this.offsetY  = 0;
+        this.dragging = false;
+        this.pointers = {};
+        this.gesture  = null;
+        this.lastTap  = null;
+    },
+
+    step(direction)
+    {
+        const grid = this.scale * 2;
+
+        this.zoomTo((direction > 0 ? Math.floor(grid) + 1 : Math.ceil(grid) - 1) / 2);
+    },
+
+    zoomTo(value, focus = { x: 0, y: 0 })
+    {
+        const scale = Math.min(this.maxScale, Math.max(this.minScale, value));
+        const ratio = scale / this.scale;
+
+        this.offsetX = focus.x - (focus.x - this.offsetX) * ratio;
+        this.offsetY = focus.y - (focus.y - this.offsetY) * ratio;
+        this.scale   = scale;
+
+        this.clampOffset();
+    },
+
+    focusPoint(x, y)
+    {
+        const box = this.$refs.stage.getBoundingClientRect();
+
+        return { x: x - box.left - box.width / 2, y: y - box.top - box.height / 2 };
+    },
+
+    clampOffset()
+    {
+        const image = this.$refs.image;
+        const stage = this.$refs.stage;
+
+        if (! image || this.scale <= this.minScale)
+        {
+            this.offsetX = 0;
+            this.offsetY = 0;
+
+            return;
+        }
+
+        const limitX = Math.max(0, (image.offsetWidth * this.scale - stage.clientWidth) / 2);
+        const limitY = Math.max(0, (image.offsetHeight * this.scale - stage.clientHeight) / 2);
+
+        this.offsetX = Math.min(limitX, Math.max(-limitX, this.offsetX));
+        this.offsetY = Math.min(limitY, Math.max(-limitY, this.offsetY));
+    },
+
+    wheel(event)
+    {
+        if (! this.zoomable)
+        {
+            return;
+        }
+
+        event.preventDefault();
+
+        const delta = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+
+        this.zoomTo(this.scale * Math.exp(-delta * (event.ctrlKey ? 0.01 : 0.002)), this.focusPoint(event.clientX, event.clientY));
+    },
+
+    toggleZoom(x, y)
+    {
+        if (this.scale > this.minScale)
+        {
+            this.resetZoom();
+
+            return;
+        }
+
+        this.zoomTo(2.5, this.focusPoint(x, y));
+    },
+
+    press(event)
+    {
+        if (event.pointerType === 'mouse' && event.button !== 0)
+        {
+            return;
+        }
+
+        event.currentTarget.setPointerCapture(event.pointerId);
+
+        this.pointers = { ...this.pointers, [event.pointerId]: { x: event.clientX, y: event.clientY } };
+
+        this.startGesture(event);
+    },
+
+    startGesture(event = null)
+    {
+        const points = Object.values(this.pointers);
+
+        if (points.length >= 2)
+        {
+            const [first, second] = points;
+
+            this.gesture = {
+                type:     'pinch',
+                distance: Math.hypot(second.x - first.x, second.y - first.y),
+                scale:    this.scale,
+                middle:   this.focusPoint((first.x + second.x) / 2, (first.y + second.y) / 2),
+                moved:    true,
+            };
+        }
+        else if (points.length === 1)
+        {
+            this.gesture = {
+                type:   this.scale > this.minScale ? 'pan' : 'tap',
+                startX: points[0].x,
+                startY: points[0].y,
+                x:      points[0].x - this.offsetX,
+                y:      points[0].y - this.offsetY,
+                moved:  event === null,
+            };
+        }
+        else
+        {
+            this.gesture = null;
+        }
+
+        this.dragging = this.gesture?.type === 'pan' || this.gesture?.type === 'pinch';
+    },
+
+    drag(event)
+    {
+        if (! this.pointers[event.pointerId] || ! this.gesture)
+        {
+            return;
+        }
+
+        this.pointers = { ...this.pointers, [event.pointerId]: { x: event.clientX, y: event.clientY } };
+
+        const points = Object.values(this.pointers);
+
+        if (this.gesture.type === 'pinch' && points.length >= 2)
+        {
+            const [first, second] = points;
+            const middle          = this.focusPoint((first.x + second.x) / 2, (first.y + second.y) / 2);
+
+            this.zoomTo(this.gesture.scale * Math.hypot(second.x - first.x, second.y - first.y) / this.gesture.distance, middle);
+
+            this.offsetX       += middle.x - this.gesture.middle.x;
+            this.offsetY       += middle.y - this.gesture.middle.y;
+            this.gesture.middle = middle;
+
+            this.clampOffset();
+
+            return;
+        }
+
+        if (Math.hypot(event.clientX - this.gesture.startX, event.clientY - this.gesture.startY) > 6)
+        {
+            this.gesture.moved = true;
+        }
+
+        if (this.gesture.type === 'pan')
+        {
+            this.offsetX = event.clientX - this.gesture.x;
+            this.offsetY = event.clientY - this.gesture.y;
+
+            this.clampOffset();
+        }
+    },
+
+    release(event)
+    {
+        if (! this.pointers[event.pointerId])
+        {
+            return;
+        }
+
+        const tapped = this.gesture && ! this.gesture.moved && event.type === 'pointerup';
+        const now    = Date.now();
+        const rest   = { ...this.pointers };
+
+        delete rest[event.pointerId];
+
+        this.pointers = rest;
+
+        if (tapped && this.lastTap && now - this.lastTap.time < 320 && Math.hypot(event.clientX - this.lastTap.x, event.clientY - this.lastTap.y) < 24)
+        {
+            this.lastTap = null;
+
+            this.toggleZoom(event.clientX, event.clientY);
+        }
+        else if (tapped)
+        {
+            this.lastTap = { time: now, x: event.clientX, y: event.clientY };
+        }
+
+        this.startGesture();
     },
 }));
 
