@@ -8,6 +8,8 @@ use crudPackage\Models\DataTranslate;
 use crudPackage\Services\ForeignKeyInspectorService;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Translation\FileLoader;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use crudPackage\Support\Viewport;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Database\Eloquent\Model;
@@ -313,6 +315,8 @@ class CrudServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/panel.php', 'crudPanel');
         $this->registerFallbackTranslations();
+
+        EncryptCookies::except(Viewport::COOKIE);
     }
 
     protected function registerFallbackTranslations(): void

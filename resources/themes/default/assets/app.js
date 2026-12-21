@@ -1873,6 +1873,33 @@ async function refreshContent()
     window.dispatchEvent(new CustomEvent('content-refreshed'));
 }
 
+const viewportQuery = window.matchMedia('(min-width: 64rem)');
+
+function syncViewport()
+{
+    const viewport = viewportQuery.matches ? 'desktop' : 'mobile';
+    const secure   = window.location.protocol === 'https:' ? '; Secure' : '';
+
+    document.cookie = 'viewport=' + viewport + '; path=/; max-age=31536000; SameSite=Lax' + secure;
+
+    if (document.querySelector('[data-viewport-missing="' + viewport + '"]'))
+    {
+        refreshContent();
+    }
+}
+
+viewportQuery.addEventListener('change', syncViewport);
+
+window.addEventListener('pageshow', event =>
+{
+    if (event.persisted)
+    {
+        syncViewport();
+    }
+});
+
+document.addEventListener('alpine:initialized', syncViewport);
+
 function tableBusy(state)
 {
     document.querySelectorAll('[data-datatable]').forEach(table =>

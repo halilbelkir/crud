@@ -83,9 +83,11 @@
         return $value instanceof \Closure ? $value($row) : $value;
     };
 
-    $isPaginator = $rows instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator;
-    $hasRows     = $isPaginator ? $rows->count() > 0 : count($rows) > 0;
-    $hasFilters  = count($filters) > 0 || $search;
+    $isPaginator    = $rows instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator;
+    $hasRows        = $isPaginator ? $rows->count() > 0 : count($rows) > 0;
+    $hasFilters     = count($filters) > 0 || $search;
+    $rendersDesktop = \crudPackage\Support\Viewport::renders(\crudPackage\Support\Viewport::DESKTOP);
+    $rendersMobile  = \crudPackage\Support\Viewport::renders(\crudPackage\Support\Viewport::MOBILE);
 
     $clearable = collect($filters)
         ->reject(fn ($filter) => $filter['context'] ?? false)
@@ -210,6 +212,7 @@
     <div data-refresh="rows" class="contents">
 
     @if ($hasRows)
+        @if ($rendersDesktop)
         <div class="hidden lg:block">
             <div
                 data-table-head
@@ -328,7 +331,11 @@
                 @endforeach
             </div>
         </div>
+        @else
+        <div class="hidden lg:block" data-viewport-missing="desktop"></div>
+        @endif
 
+        @if ($rendersMobile)
         <div class="lg:hidden" @if ($sortAlias) x-data x-init="window.initSorting($el, @js($sortUrl), @js($sortAlias))" @endif>
             @if ($checkColumn)
                 <div data-mobile-select-all class="px-3.5 py-2.5 border-b border-line-softer">
@@ -458,6 +465,9 @@
                 </div>
             @endforeach
         </div>
+        @else
+        <div class="lg:hidden" data-viewport-missing="mobile"></div>
+        @endif
 
         @if ($isPaginator)
             <x-crudPackage::ui.pagination :rows="$rows" :unit="$unit" :item="$itemLabel" :all="$total" class="lg:border-t lg:border-line-soft" />
