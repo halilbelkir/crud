@@ -4,6 +4,12 @@ return [
 
     'quick_action' => null,
 
+    'front_cache' => [
+        'url'             => env('APP_CACHE_URL'),
+        'connect_timeout' => 3,
+        'timeout'         => 10,
+    ],
+
     'menu_icons' => [
         'grid',
         'users',

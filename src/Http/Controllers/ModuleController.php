@@ -1291,8 +1291,6 @@ class ModuleController extends Controller
                 $this->insertAndUpdate($request,$allData,$allFiles);
             }
 
-            self::cacheClear();
-
             $otherRoute = $crud->other_route;
             $otherRoute = json_decode($otherRoute);
 
@@ -1399,8 +1397,6 @@ class ModuleController extends Controller
             {
                 $otherRoute = $route;
             }
-
-            self::cacheClear();
 
             return redirect($request->ajax() ? url()->previous() : $otherRoute)->with('status', ($crud->display_single ?: 'Kayıt') . ' güncellendi.');
         }
@@ -1599,8 +1595,6 @@ class ModuleController extends Controller
             $value->safeDelete();
             $value->deleteTranslation();
             $imageUpload->delete($deletedImages);
-
-            self::cacheClear();
 
             $otherRoute = $crud->other_route;
             $otherRoute = json_decode($otherRoute);

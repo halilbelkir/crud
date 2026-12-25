@@ -66,7 +66,7 @@ cp vendor/zaurac/crud/.env.example .env
 ```
 
 Önyüzde cache yapısı kullanıldığında, .env dosyasına aşağıdaki parametre eklenmelidir. Bu parametre, önyüzde oluşturacağınız cache:clear fonksiyonunun bağlantı (URL) adresini belirtmelidir.
-Bu işlem; ekleme, düzenleme, silme ve kopyalama gibi durumlarda otomatik olarak çalışacaktır.
+Bu adres; modül kayıtlarında ekleme, düzenleme, silme, kopyalama, satır içi düzenleme ve dosya silme, ayrıca sıralama, aktif/pasif ve menü işlemleri başarıyla bittiğinde istek başına bir kez otomatik olarak çağrılır. Çağrı `clearFrontCache` middleware'inden yapılır; bağlantı 3, toplam 10 saniyede yanıt gelmezse beklenmez ve loga uyarı yazılır.
 
 ```bash
 APP_CACHE_URL=https://example.com/cache-clear

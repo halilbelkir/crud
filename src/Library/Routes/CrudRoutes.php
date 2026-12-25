@@ -55,8 +55,8 @@ class CrudRoutes
         Route::middleware(['auth','variables',\crudPackage\Http\Middleware\AjaxRedirect::class])->group(function ()
         {
             Route::get('/dashboard', function () {return view('crudPackage::dashboard');})->name('dashboard');
-            Route::post('durum', [\crudPackage\Http\Controllers\StatusController::class, 'update'])->name('status.update');
-            Route::post('siralama', [\crudPackage\Http\Controllers\ReorderController::class, 'update'])->name('reorder');
+            Route::post('durum', [\crudPackage\Http\Controllers\StatusController::class, 'update'])->name('status.update')->middleware('clearFrontCache');
+            Route::post('siralama', [\crudPackage\Http\Controllers\ReorderController::class, 'update'])->name('reorder')->middleware('clearFrontCache');
             Route::get('profilim', [\crudPackage\Http\Controllers\ProfileController::class, 'edit'])->name('profile.edit');
             Route::put('profilim', [\crudPackage\Http\Controllers\ProfileController::class, 'update'])->name('profile.update');
             Route::put('profilim/sifre', [\crudPackage\Http\Controllers\ProfileController::class, 'password'])->name('profile.password');
@@ -64,9 +64,9 @@ class CrudRoutes
             Route::get('single/relation-options/{crud}/{column}', [\crudPackage\Http\Controllers\MainController::class, 'relationOptions'])->name('single.relationOptions');
             Route::post('ckeditor/image-upload', [\crudPackage\Http\Controllers\CkeditorImageUploadController::class, 'storeImage'])->name('ckeditor.imageUpload');
 
-            Route::resource('menus', \crudPackage\Http\Controllers\MenuController::class)->middleware('checkPermission');
+            Route::resource('menus', \crudPackage\Http\Controllers\MenuController::class)->middleware(['checkPermission', 'clearFrontCache']);
 
-            Route::middleware('checkPermission')->controller(\crudPackage\Http\Controllers\MenuItemController::class)->group(function ()
+            Route::middleware(['checkPermission', 'clearFrontCache'])->controller(\crudPackage\Http\Controllers\MenuItemController::class)->group(function ()
             {
                 Route::get('menus/{menu}/items/create', 'create')->name('menus.items.create');
                 Route::post('menus/{menu}/items', 'store')->name('menus.items.store');
@@ -104,7 +104,7 @@ class CrudRoutes
             });
             Route::resource('cruds', \crudPackage\Http\Controllers\CrudController::class)->middleware('checkPermission');
 
-            self::getRoutes();
+            Route::middleware('clearFrontCache')->group(fn () => self::getRoutes());
         });
     }
 }

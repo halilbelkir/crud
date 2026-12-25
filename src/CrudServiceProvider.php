@@ -89,6 +89,7 @@ class CrudServiceProvider extends ServiceProvider
 
         $this->app['router']->aliasMiddleware('variables', \crudPackage\Http\Middleware\Variables::class);
         $this->app['router']->aliasMiddleware('checkPermission', \crudPackage\Http\Middleware\CheckPermission::class);
+        $this->app['router']->aliasMiddleware('clearFrontCache', \crudPackage\Http\Middleware\ClearFrontCache::class);
 
         if ($this->app->runningInConsole()) {
             $this->publishes([
