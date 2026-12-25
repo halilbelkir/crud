@@ -50,6 +50,7 @@ class Brand
     protected static function values(): array
     {
         $logo   = static::asset(settings('logo'));
+        $white  = static::asset(settings('logo_reverse'));
         $icon   = static::asset(settings('icon'));
         $loader = static::asset(settings('loader'));
         $font   = settings('font');
@@ -65,7 +66,8 @@ class Brand
                     [
                         'horizontal'       => $logo,
                         'horizontal_light' => $logo,
-                        'reverse'          => static::asset(settings('logo_reverse')) ?? $logo,
+                        'white'            => $white,
+                        'reverse'          => $white ?? $logo,
                         'mark'             => $icon,
                         'favicon'          => $icon,
                         'icon'             => $icon,

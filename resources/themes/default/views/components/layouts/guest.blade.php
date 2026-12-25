@@ -46,13 +46,21 @@
             <div class="absolute -right-[100px] -top-[120px] w-[300px] h-[300px] lg:-right-[190px] lg:-top-[190px] lg:w-[520px] lg:h-[520px] rounded-full border-[3px] border-white/40"></div>
             <div class="absolute -right-[60px] -top-[80px] w-[220px] h-[220px] lg:-right-[150px] lg:-top-[150px] lg:w-[400px] lg:h-[400px] rounded-full border-[3px] border-white/25"></div>
 
-            <div class="absolute left-7 top-[calc(4rem+env(safe-area-inset-top))] lg:left-14 lg:top-14 bg-card rounded-[20px] lg:rounded-card shadow-menu px-5 py-3.5 lg:px-7 lg:py-5">
+            @if (crudBrand('logo.white'))
                 <img
-                    src="{{ asset(crudBrand('logo.horizontal_light')) }}"
+                    src="{{ asset(crudBrand('logo.white')) }}"
                     alt="{{ crudBrand('name') }}"
-                    class="block w-[150px] lg:w-[196px] max-h-[56px] lg:max-h-[72px] object-contain"
+                    class="absolute left-7 top-[calc(4rem+env(safe-area-inset-top))] lg:left-14 lg:top-14 block w-[170px] lg:w-[240px] max-h-[72px] lg:max-h-[96px] object-contain object-left-top"
                 >
-            </div>
+            @else
+                <div class="absolute left-7 top-[calc(4rem+env(safe-area-inset-top))] lg:left-14 lg:top-14 bg-card rounded-[20px] lg:rounded-card shadow-menu px-5 py-3.5 lg:px-7 lg:py-5">
+                    <img
+                        src="{{ asset(crudBrand('logo.horizontal_light')) }}"
+                        alt="{{ crudBrand('name') }}"
+                        class="block w-[150px] lg:w-[196px] max-h-[56px] lg:max-h-[72px] object-contain"
+                    >
+                </div>
+            @endif
 
             <div class="absolute left-7 bottom-10 w-[300px] text-[34px] leading-[1.08] lg:left-14 lg:bottom-[150px] lg:w-[470px] lg:text-[54px] lg:leading-[1.06] font-heading text-white">
                 {!! $tagline ?? crudBrand('auth.headline') !!}

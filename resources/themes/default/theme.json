@@ -1,7 +1,11 @@
 {
-    "title"  : "Varsayılan",
-    "ready"  : true,
-    "hint"   : "Varsayılan temada koyu zemin logosu kullanılmaz ve gizlenir, kayıtlı değeri silinmez.",
+    "title"    : "Varsayılan",
+    "ready"    : true,
+    "hint"     : "Varsayılan temada beyaz logo giriş ekranında kullanılır; boş bırakılırsa logo beyaz kutu içinde gösterilir.",
+    "settings" :
+    {
+        "logo_reverse" : "Beyaz Logo"
+    },
     "labels" :
     {
         "settings.subtitle"    : "Karşılama Mesajı",

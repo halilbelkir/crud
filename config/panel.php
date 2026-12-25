@@ -282,6 +282,7 @@ return [
             'menu_items.parent_id'     => ['model' => \crudPackage\Models\MenuItem::class],
             'settings.languages'       => ['model' => \crudPackage\Models\Language::class],
             'settings.logo'            => 'image',
+            'settings.logo_reverse'    => 'image',
             'settings.icon'            => 'image',
             'settings.loader'          => 'image',
             'settings.bg_image'        => 'image',

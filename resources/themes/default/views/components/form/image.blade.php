@@ -5,6 +5,7 @@
     'hint'      => null,
     'accept'    => 'image/jpeg,image/png,image/webp',
     'removable' => true,
+    'dark'      => false,
 ])
 
 @php
@@ -16,13 +17,13 @@
         x-data="{ current: @js($value), preview: @js($value), file: '' }"
         class="flex flex-wrap items-center gap-4 rounded-[20px] border px-4 py-3 {{ $error ? 'bg-tint-danger border-danger' : 'bg-subtle border-line-2' }}"
     >
-        <span class="w-14 h-14 shrink-0 rounded-2xl bg-card border border-line-soft flex items-center justify-center overflow-hidden">
+        <span class="w-14 h-14 shrink-0 rounded-2xl border border-line-soft flex items-center justify-center overflow-hidden {{ $dark ? 'bg-primary p-1.5' : 'bg-card' }}">
             <template x-if="preview">
                 <img :src="preview" alt="" class="w-full h-full object-contain">
             </template>
 
             <template x-if="! preview">
-                <x-crudPackage::ui.icon name="file" :size="20" class="text-disabled" />
+                <x-crudPackage::ui.icon name="file" :size="20" class="{{ $dark ? 'text-white/70' : 'text-disabled' }}" />
             </template>
         </span>
 

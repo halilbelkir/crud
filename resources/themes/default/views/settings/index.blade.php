@@ -97,6 +97,18 @@
 
             <div class="grid gap-5 lg:grid-cols-2">
                 <x-crudPackage::form.image name="logo" label="Logo" :value="$image($value->logo)" accept="image/jpeg,image/png,image/webp,image/svg+xml" />
+
+                @foreach ($themeImages as $field => $label)
+                    <x-crudPackage::form.image
+                        :name="$field"
+                        :label="$label"
+                        :value="$image($value->{$field})"
+                        :dark="str_ends_with($field, '_reverse')"
+                        :hint="str_ends_with($field, '_reverse') ? 'Giriş ekranında kullanılır. Boş bırakılırsa logo beyaz kutu içinde gösterilir.' : null"
+                        accept="image/jpeg,image/png,image/webp,image/svg+xml"
+                    />
+                @endforeach
+
                 <x-crudPackage::form.image name="icon" label="İkon" :value="$image($value->icon)" accept="image/jpeg,image/png,image/webp,image/svg+xml" />
                 <x-crudPackage::form.image
                     name="loader"
@@ -111,10 +123,6 @@
                     :value="$image($value->bg_image)"
                     hint="Giriş ve şifre sayfalarındaki arka plan görseli."
                 />
-
-                @foreach ($themeImages as $field => $label)
-                    <x-crudPackage::form.image :name="$field" :label="$label" :value="$image($value->{$field})" accept="image/jpeg,image/png,image/webp,image/svg+xml" />
-                @endforeach
             </div>
         </div>
 
